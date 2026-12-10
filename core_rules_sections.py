@@ -339,23 +339,83 @@ class SectionLane:
         return self._index
 
     def passages(self, query: str, vectorstore, include, anchors, delivered,
-                 scope=None) -> list[tuple[Document, list[Document]]]:
+                 scope=None, *, required_sections=()) -> list[tuple[Document, list[Document]]]:
         """Return ``[(excerpt, source_chunks)]`` for the query, or ``[]`` to leave RRF alone.
 
         ``include(metadata)`` admits current official rules chunks only.
         ``anchors`` are ranked retrieval hits; ``delivered`` holds the texts
         that will stay in the result, so sections they carry whole are not repeated.
+        An opted-in procedure may prioritize exact (book, section) dependencies
+        within the same excerpt budget. These are read from the current index.
         """
         with self._lock:
-            return self._passages(query, vectorstore, include, anchors, delivered, scope)
+            return self._passages(query, vectorstore, include, anchors, delivered, scope,
+                                  required_sections)
 
-    def _passages(self, query, vectorstore, include, anchors, delivered, scope):
+    def supporting_blocks(self, vectorstore, include, anchors, select, scope=None) -> list[dict]:
+        """Fetch whole blocks only from sections attested by the delivered excerpts."""
+        with self._lock:
+            index = self.index_for(vectorstore, include, scope)
+            return self._supporting_blocks(index, anchors, select)
+
+    def _supporting_blocks(self, index, anchors, select):
+        found = {}
+        for anchor in anchors:
+            book, key = anchor["book"], anchor[EXCERPT_TAG]
+            section = index[book].sections.get(key) if book in index else None
+            if section is None or section.starts != 1:
+                return []
+            chunks = [self._positions[pos] for pos in section.chunks]
+            if (any(chunk.metadata.get("source") != anchor["source"] for chunk in chunks)
+                    or not excerpt_is_on_page(anchor["page"], chunks)):
+                return []
+
+            units, leads = _body(section)
+            canonical = _SEP.join([section.heading, *units])
+            remainder = " ".join(canonical.split())
+            # An attested page alone doesn't bind the excerpt to its section.
+            # Confirm every delivered segment in order before fetching siblings.
+            for segment in anchor["text"].split(GAP_MARKER):
+                fragment = " ".join(segment.split())
+                if fragment:
+                    _, match, remainder = remainder.partition(fragment)
+                    if not match:
+                        return []
+
+            locator = {name: anchor[name] for name in ("book", "source", "page", EXCERPT_TAG)}
+            if (book, key) in found:
+                continue
+            blocks: list[str] = []
+            for i, unit in enumerate(units):
+                if leads[i] == i:
+                    blocks.append(unit)
+                else:
+                    blocks[-1] += "\n" + unit
+            found[book, key] = [{**locator, "heading": section.heading, "text": block}
+                                for block in select(section.heading, blocks)]
+        result = [block for blocks in found.values() for block in blocks]
+        if (any(len(block["text"]) > MAX_SECTION_CHARS for block in result)
+                or sum(len(block["text"]) for block in result) > MAX_TOTAL_CHARS):
+            return []
+        return result
+
+    def _passages(self, query, vectorstore, include, anchors, delivered, scope, required_sections):
         index = self.index_for(vectorstore, include, scope)
         if not index:
             return []
         content_position = {doc.page_content: pos for pos, doc in self._positions.items()}
 
+        if len(required_sections) > MAX_SECTIONS:
+            return []
         seeds: list[tuple[str, str]] = []
+        for book, key in required_sections:
+            if book not in index:
+                continue
+            if index[book].ambiguous(key):
+                return []
+            if key in index[book].sections:
+                seeds.append((book, key))
+        required = frozenset(seeds)
         for key in dict.fromkeys(_QUERY_KEY.findall(query)):
             books = [book for book, idx in index.items() if key in idx.sections]
             if len(books) > 1 or any(index[book].ambiguous(key) for book in books):
@@ -395,7 +455,8 @@ class SectionLane:
         pool = sorted(hops, key=lambda node: hops[node])[:MAX_POOL]
 
         def delivered_whole(section: Section) -> bool:
-            return all(self._positions[pos].page_content in delivered for pos in section.chunks)
+            return ((section.book, section.key) not in required
+                    and all(self._positions[pos].page_content in delivered for pos in section.chunks))
 
         candidates = [index[book].sections[key] for book, key in pool
                       if not delivered_whole(index[book].sections[key])]
@@ -441,7 +502,9 @@ class SectionLane:
         def ranking(i):
             s, u = positions[i]
             section = candidates[s]
-            return (section.key not in named, priority.get((s, u), 3),
+            is_required = (section.book, section.key) in required
+            return (not is_required, is_required and u != 0,
+                    section.key not in named, priority.get((s, u), 3),
                     -values[i] if values is not None else 0.0,
                     hops[(section.book, section.key)], s, u)
 

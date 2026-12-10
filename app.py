@@ -405,6 +405,19 @@ def _record_retrieval_failure(errors: list[str] | None, stage: str, exc: Excepti
     st.warning(f"{stage}出错: {exc}")
 
 
+def procedural_support(vectorstore, anchors, select):
+    """Bounded local lookup over the same source identities as the retrieved sections."""
+    def include(metadata):
+        tags = resolve_book_metadata(metadata, _CORPUS_MANIFEST)
+        return (tags.get("layer") == "rules" and str(tags.get("edition")) == "11"
+                and tags.get("status") != "historical")
+
+    return _PROCEDURAL_SECTIONS.supporting_blocks(vectorstore, include, anchors, select)
+
+
+_PROCEDURAL_SECTIONS = core_rules_sections.SectionLane()
+
+
 def hybrid_retrieve(
     query: str,
     vectorstore,
@@ -412,6 +425,8 @@ def hybrid_retrieve(
     reranker,
     filter_books: list[str] | None = None,
     errors: list[str] | None = None,
+    *,
+    required_sections=(),
 ) -> list[dict]:
     """
     混合检索流程：
@@ -564,7 +579,8 @@ def hybrid_retrieve(
         try:
             section_docs = _SECTION_LANE.passages(
                 raw_query, vectorstore, include_section, anchors, delivered,
-                scope=json.dumps(_CORPUS_MANIFEST, sort_keys=True, ensure_ascii=False))
+                scope=json.dumps(_CORPUS_MANIFEST, sort_keys=True, ensure_ascii=False),
+                required_sections=required_sections)
         except Exception as e:
             _record_retrieval_failure(errors, "规则章节摘录", e)
             section_docs = []

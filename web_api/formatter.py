@@ -411,10 +411,12 @@ def format_answer(
     recorder: TraceRecorder,
     structurer: Optional[StructuringLLM] = None,
     hot_weapon: Optional[str] = None,
+    *, source_procedure: bool = False,
 ) -> Answer:
     """把跑完的 AgentResult + 录制的工具证据组装成 Answer 契约。"""
     trace = list(recorder.steps)
-    procedure = None if agent_result.degraded else procedural_evidence(question, recorder.get_results("rag_search"))
+    procedure = None if agent_result.degraded or source_procedure else procedural_evidence(
+        question, recorder.get_results("rag_search"))
     quotes = procedure.quotes if procedure else ()
     cites = _derive_cites(agent_result, recorder, tuple((quote.book, quote.page) for quote in quotes))
     entity_card = _derive_entity_card(recorder, hot_weapon)
@@ -448,7 +450,10 @@ def format_answer(
 
         prose = _GROUPED_PAGE_REF.sub(inline_grouped_pages, prose)
     structured: Dict[str, Any] = {}
-    if procedure and (paragraphs := scoped_paragraphs(prose, procedure)):
+    if source_procedure:
+        lede, *paragraphs = prose.split("\n\n")
+        structured = {"verdict": {"lede": lede}, "calc": paragraphs}
+    elif procedure and (paragraphs := scoped_paragraphs(prose, procedure)):
         # Keep the ruling and authoritative excerpts in existing visible slots.
         # A layout rewrite could silently remove a clause while keeping its page.
         lede, *paragraphs = paragraphs

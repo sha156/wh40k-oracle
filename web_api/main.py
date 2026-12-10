@@ -16,6 +16,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import threading
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
@@ -147,6 +148,11 @@ def _run_answer(req: ChatRequest) -> Answer:
             "实测常驻内存超过 3 GB，超出本机规格。"
             "图鉴 / 模拟器 / 军表实验室三个页签是纯引擎计算，功能完整可用，"
             "数值与官方 11 版一致。")
+    if os.getenv("WEB_API_PROCEDURAL_PROTOTYPE") == "1":
+        from web_api.procedural_rulings import procedure_scope
+
+        if scope := procedure_scope(req.question):
+            return _run_source_procedure(req, scope)
     llm, structurer = _make_clients()
     if llm is None:
         return _degraded_answer(req.question)
@@ -159,6 +165,30 @@ def _run_answer(req: ChatRequest) -> Answer:
     with _SESSIONS.session(req.session_id) as session:
         result = loop.run(req.question, session=session)
     return format_answer(req.question, result, recorder, structurer)
+
+
+def _run_source_procedure(req, scope):
+    from agent.loop import AgentResult
+    from agent.public_errors import public_tool_wrapper
+    from agent.tools import rag_search
+    from web_api.procedural_rulings import derive_procedure, section_anchors, select_blocks
+
+    def search(query):
+        return rag_search(query, supporting_blocks=(section_anchors, select_blocks),
+                          required_sections=scope.required_sections)
+
+    recorder = TraceRecorder({"rag_search": public_tool_wrapper("rag_search", search)})
+    with _SESSIONS.session(req.session_id) as session:
+        evidence = recorder.wrapped_tools()["rag_search"](req.question)
+        procedure = derive_procedure(scope, evidence.get("_procedural_blocks", []))
+        chinese = bool(re.search(r"[\u3400-\u9fff]", req.question))
+        prose = "\n\n".join(procedure.paragraphs(chinese=chinese))
+        # Preserve the same history format and bound as the standard agent loop.
+        session.append_turn("user", req.question)
+        session.history.append({"role": "assistant", "content": prose})
+        del session.history[:-12]
+    result = AgentResult(answer=prose, intent="判", tool_calls=["rag_search"])
+    return format_answer(req.question, result, recorder, source_procedure=True)
 
 
 def _sse(event: str, data: Any) -> str:

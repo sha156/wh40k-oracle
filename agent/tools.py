@@ -1202,7 +1202,8 @@ def _supports_errors_channel(fn: Any) -> bool:
         return False
 
 
-def rag_search(query: str, app_module: Optional[Any] = None) -> Dict[str, Any]:
+def rag_search(query: str, app_module: Optional[Any] = None, *, supporting_blocks=None,
+               required_sections=()) -> Dict[str, Any]:
     """现有混合检索（兜底）。只读调用 app.py 的 load_resources/build_bm25/hybrid_retrieve，
     不修改 app.py 本身。
 
@@ -1231,6 +1232,8 @@ def rag_search(query: str, app_module: Optional[Any] = None) -> Dict[str, Any]:
         retrieval_errors: List[str] = []
         if _supports_errors_channel(app.hybrid_retrieve):
             kwargs["errors"] = retrieval_errors
+        if required_sections:
+            kwargs["required_sections"] = required_sections
         passages = app.hybrid_retrieve(**kwargs)
 
         if not passages and retrieval_errors:
@@ -1249,6 +1252,10 @@ def rag_search(query: str, app_module: Optional[Any] = None) -> Dict[str, Any]:
             out["retrieval_errors"] = list(retrieval_errors)
             out["partial"] = True
             out["note"] = _RAG_PARTIAL_NOTE
+        if supporting_blocks is not None:
+            anchors, select = supporting_blocks
+            if seeds := anchors(out):
+                out["_procedural_blocks"] = app.procedural_support(vectorstore, seeds, select)
         return out
     except Exception as exc:
         return {"found": False, "error": True, "passages": [],

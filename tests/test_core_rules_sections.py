@@ -96,6 +96,30 @@ def test_walk_follows_cross_references_from_the_anchor_section():
     assert [[s.metadata["page"] for s in sources] for _, sources in out] == [[34], [16], [17], [18], [18]]
 
 
+def test_required_sections_survive_ranked_distractors_and_bind_to_the_named_book():
+    distractors = [
+        _doc(f"## Target timing examples 10.{i:02}\nWhen to select targets in this example.")
+        for i in range(11, 38)
+    ]
+    lookalike = _doc("## RESOLVE ATTACKS 04.03\nChoose a new enemy.", book="Other book")
+    docs = _rulebook(*distractors, lookalike)
+    lane = crs.SectionLane()
+    out = lane.passages("When do I select targets?", _store(docs), _everything, distractors, set(),
+                        required_sections=((_BOOK, "04"), (_BOOK, "04.03"), (_BOOK, "05.04")))
+    assert {"04", "04.03", "05.04"} <= set(_keys(out))
+    assert all(doc.metadata["book"] == _BOOK for doc, _ in out)
+    assert len(out) <= crs.MAX_SECTIONS
+    assert sum(len(doc.page_content) for doc, _ in out) <= crs.MAX_TOTAL_CHARS
+
+
+def test_required_sections_fail_closed_when_the_authority_is_ambiguous():
+    docs = _rulebook(_doc(_P0403, page=45))
+    lane = crs.SectionLane()
+    out = lane.passages("When do I select targets?", _store(docs), _everything, docs, set(),
+                        required_sections=((_BOOK, "04"), (_BOOK, "04.03")))
+    assert out == []
+
+
 def test_only_single_page_sections_attest_to_the_excerpt_page():
     docs = _rulebook()
     docs.insert(2, _doc("A continuation of the previous section.", page=17))
