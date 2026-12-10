@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from core_rules_sections import EXCERPT_PAGE_VERIFIED, EXCERPT_TAG, MAX_SECTIONS, parse_heading
 from web_api.multipart_rule_evidence import _BOOK, _DATED, _SCOPES
+from web_api.procedural_intent import asked_rule
 from web_api.procedural_zh import summarize
 
 
@@ -20,23 +21,14 @@ _EXCEPTION = re.compile(
     r"blast|pistols?|overwatch|engagement range|codex|errata|datasheet|advance|movement|triggers?)\b"
     r"|冲锋|战略|间接|曲射|突击|近距离射击|近身射击|手枪|爆炸|警戒|阵营|勘误|兵牌|移动|推进|触发", re.I,
 )
-_SAVE_STEP = re.compile(
-    r"\b(?:sav(?:e|ing)\s+(?:rolls?|throws?)|roll(?:s|ing|ed)?\s+(?:\w+\s+)?saves?)\b"
-    r"|豁免(?:掷骰|骰)|(?:掷|投)(?:掷)?豁免", re.I,
+_CORE_INTRO = re.compile(
+    r"^(?:(?:under the )?(?:11th edition )?core rules\s*[.:,]\s*"
+    r"|(?:11\s*版)?核心规则(?:里)?\s*[：:，,]\s*)", re.I,
 )
 _CITATION_REQUEST = re.compile(
     r"please cite (?:the )?(?:core rules|rulebook)(?: pages?)?[.!]?"
     r"|请(?:给|引用|注明|标注)(?:11版)?核心规则(?:的)?页码[。！]?", re.I,
 )
-_TARGET = re.compile(r"\b(?:target\w*|split fire|aim\w*|redirect\w*)\b|目标|打谁|分火|瞄准|选敌|改打", re.I)
-_TIMING = re.compile(
-    r"\b(?:select\w*|declar\w*|pick|assign\w*|before|after|when|roll\w*|"
-    r"resolv\w*|allocat\w*|multiple|separate|different|two)\b|选|声明|掷|分配|结算|不同|两个", re.I,
-)
-_LOSS = re.compile(
-    r"\b(?:wip\w*|destroy\w*|excess|surplus|leftover|pending|spill\w*)\b|全灭|打光|消灭|多余|剩余|溢出", re.I,
-)
-_ATTACKS = re.compile(r"\b(?:attack\w*|dice|weapon\w*|ranged)\b|攻击|射击|武器|骰", re.I)
 _MISSING_TARGETS = "weapon target limits, declaration timing and which unit can be selected at resolution"
 _MISSING_SIDEBAR = "whether different weapons can target different units"
 _MISSING_MELEE = "when to declare a melee weapon’s allocation across several targets"
@@ -113,7 +105,7 @@ class Procedure:
 
 def procedure_scope(question: str) -> Scope | None:
     if (len(question) > 600 or not _CORE.search(question) or _DATED.search(question)
-            or _EXCEPTION.search(question) or _SAVE_STEP.search(question)
+            or _EXCEPTION.search(question)
             or any((english or chinese) != "11" for english, chinese in _EDITION.findall(question))):
         return None
     scopes = [scope for scope, pattern in _SCOPES.items() if re.search(pattern, question, re.I)]
@@ -123,16 +115,15 @@ def procedure_scope(question: str) -> Scope | None:
         return None
 
     targets = loss = False
-    *parts, tail = re.split(r"[?？]", question)
+    *parts, tail = re.split(r"[?？]", _CORE_INTRO.sub("", question.strip()))
     if tail.strip() and not _CITATION_REQUEST.fullmatch(tail.strip()):
         return None
     for part in parts:
-        if _LOSS.search(part) and _ATTACKS.search(part):
-            loss = True
-        elif _TARGET.search(part) and _TIMING.search(part):
-            targets = True
-        else:
+        rule = asked_rule(part.strip())
+        if rule is None:
             return None
+        targets |= rule == "targets"
+        loss |= rule == "loss"
     return Scope(scopes[0], targets, loss) if targets or loss else None
 
 
