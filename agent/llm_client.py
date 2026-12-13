@@ -86,6 +86,14 @@ _INTENT_SYSTEM = (
     "只输出上述一个分类，不要任何解释、标点或引号。"
 )
 
+_MULTIPART_RULES_SYNTHESIS = (
+    "返回 final 时，按原问题逐项回答。若问题涉及规则流程，按原文明确每个相关步骤"
+    "（包括结算）处理什么对象，以及该对象是否在此前步骤已经选定。保留影响裁定的"
+    "数量限制、适用条件和例外；仅说可以分别选择或按顺序结算，不能代替这些具体规则。"
+    "把支持该说法的实际书名和页码放在相应结论旁。只回答原文支持且与问题有关的内容；"
+    "只有标题、交叉引用或证据缺失时，把该部分明确标为未核实，不靠记忆补齐。"
+)
+
 _NEXT_STEP_CONTRACT = """你是「铁幕」，战锤40K规则参谋（现行第11版：11版核心规则/Faction Pack 补丁；十版 codex 兵牌基底作为 Faction Pack 补丁的底稿），正在一个工具调用循环中工作。
 每一步你必须**只输出一个 JSON 对象**（不要 markdown 代码块外的任何多余文字），二选一：
 
@@ -303,6 +311,8 @@ def _line_cut(text: str, fits, hint: str):
 
 def _pack_passage_payload(payload: Dict[str, Any], name: str = "rag_search") -> str:
     """Keep complete retrieved passages within the model-facing message budget."""
+    from core_rules_sections import EXCERPT_PAGE_VERIFIED
+
     passages = payload.get("passages")
     if not isinstance(passages, list):
         return _serialized(payload)
@@ -318,6 +328,8 @@ def _pack_passage_payload(payload: Dict[str, Any], name: str = "rag_search") -> 
         return packed
 
     for passage in passages:
+        if isinstance(passage, dict) and EXCERPT_PAGE_VERIFIED in passage:
+            passage = {key: value for key, value in passage.items() if key != EXCERPT_PAGE_VERIFIED}
         candidate_payload = candidate([*selected, passage])
         if _fits(candidate_payload):
             selected.append(passage)
@@ -735,6 +747,9 @@ class OpenAICompatLLMClient:
             rendered = _render_loop_message(msg)
             if rendered is not None:
                 chat_messages.append(rendered)
+        if any(msg.get("multipart_core_rules") for msg in messages):
+            # Keep this beside the current evidence instead of adding a model turn.
+            chat_messages.append({"role": "user", "content": _MULTIPART_RULES_SYNTHESIS})
 
         text = self._chat(
             chat_messages,
