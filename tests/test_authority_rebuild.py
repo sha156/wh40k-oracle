@@ -106,6 +106,50 @@ def test_plan_configuration_round_trips_and_rejects_relative_paths(tmp_path):
         authority.config_from_plan(plan)
 
 
+def test_december_snapshot_cannot_run_as_generic_plan(tmp_path, monkeypatch):
+    from db_compile import f5_release
+
+    cfg, raw = minimal_authority(tmp_path)
+    plan = authority.make_plan(cfg, retention=None, current_snapshot=raw)
+    monkeypatch.setattr(f5_release, "_POINTS_MANIFEST", rm.file_digest(raw / "manifest.json"))
+    with pytest.raises(ValueError, match="F5 release profile"):
+        authority.rebuild_with_authorities(cfg, plan=plan)
+    assert not cfg.db.exists()
+
+
+@pytest.mark.parametrize("suffix", ["", "-journal", "-wal", "-shm", "mtime"])
+def test_december_destination_gate_rechecks_after_planning(tmp_path, suffix):
+    import os
+    from db_compile import f5_release
+
+    cfg, _ = minimal_authority(tmp_path)
+    stamp = 1790401785350573900
+    os.utime(cfg.blacklibrary_details, ns=(stamp, stamp))
+    f5_release._check_destination(cfg)
+    if suffix == "mtime":
+        os.utime(cfg.blacklibrary_details, ns=(stamp, stamp + 100))
+    else:
+        occupied = Path(str(cfg.db) + suffix)
+        occupied.write_bytes(b"other writer")
+    with pytest.raises(ValueError, match="timestamp|destination"):
+        f5_release._check_destination(cfg)
+    if suffix != "mtime":
+        assert occupied.read_bytes() == b"other writer"
+
+
+def test_december_cold_rejects_stale_price_without_repair():
+    from db_compile import f5_release
+
+    with closing(sqlite3.connect(":memory:")) as conn:
+        conn.execute("CREATE TABLE enhancements (id TEXT, cost INTEGER)")
+        conn.execute("INSERT INTO enhancements VALUES ('fp11e-dru-exhibition-e1',20)")
+        with pytest.raises(ValueError, match="cold.*NULL"):
+            f5_release._require_cold_null(conn)
+        assert conn.execute("SELECT cost FROM enhancements").fetchall() == [(20,)]
+        conn.execute("UPDATE enhancements SET cost=NULL")
+        f5_release._require_cold_null(conn)
+
+
 def test_default_plan_and_full_retention_replay(tmp_path):
     cfg, _ = minimal_authority(tmp_path)
     first = authority.rebuild_with_authorities(cfg, plan=authority.default_plan(cfg))
@@ -115,6 +159,47 @@ def test_default_plan_and_full_retention_replay(tmp_path):
     with closing(sqlite3.connect(cfg.db)) as conn:
         price = json.loads(conn.execute("SELECT points_json FROM units WHERE id='one'").fetchone()[0])
         assert price["points"] == 325 and price["mfm"]["current"] is True
+
+
+def test_cold_profile_keeps_pinned_dated_price_and_rejects_new_match(tmp_path):
+    import hashlib
+    from dataclasses import replace
+
+    from db_compile.mfm_source import load_snapshot
+    from tests.test_mfm_sync import card, source_card
+
+    cfg, raw = minimal_authority(tmp_path, csv_overrides={
+        "Datasheets.csv": "id|name|faction_id|\none|Gorkanaut|ORK|\nold|Old Unit|ORK|\n",
+        "Datasheets_models_cost.csv": "datasheet_id|description|cost|\none|1 model|300|\nold|1 model|95|\n",
+    })
+    assert authority.rebuild_with_authorities(cfg, plan=authority.default_plan(cfg)).published
+    with closing(sqlite3.connect(cfg.db)) as conn, conn:
+        price = json.loads(conn.execute("SELECT points_json FROM units WHERE id='old'").fetchone()[0])
+        price["mfm"]["checked_at"] = "2026-09-01"
+        historical = json.dumps(price, separators=(",", ":"))
+        conn.execute("UPDATE units SET points_json=? WHERE id='old'", (historical,))
+    prior = prior_plan(cfg.db)
+    cold = replace(cfg, db=tmp_path / "cold.sqlite")
+    plan = authority.make_plan(cold, retention=prior, current_snapshot=raw,
+                               retained_historical_price_ids=("old",))
+    result = authority.rebuild_with_authorities(cold, plan=plan)
+    assert result.published and result.verification["retained_historical_price_ids"] == ["old"]
+    with closing(sqlite3.connect(cold.db)) as conn:
+        assert conn.execute("SELECT points_json FROM units WHERE id='old'").fetchone() == (historical,)
+
+    new_html = (raw / "orks.html").read_bytes() + source_card(card("OLD UNIT", 100)).encode()
+    (raw / "orks.html").write_bytes(new_html)
+    manifest = json.loads((raw / "manifest.json").read_bytes())
+    manifest["pages"]["orks"].update(bytes=len(new_html), sha256=hashlib.sha256(new_html).hexdigest())
+    (raw / "manifest.json").write_bytes(rm.bundle_bytes(manifest))
+    cfg.mfm_json.write_bytes(rm.bundle_bytes({"source_snapshot": load_snapshot(raw)}))
+    rejected = replace(cold, db=tmp_path / "refused.sqlite")
+    plan = authority.make_plan(rejected, retention=prior, current_snapshot=raw,
+                               retained_historical_price_ids=("old",))
+    with pytest.raises(authority.MFMConvergenceError, match="Historical price changed.*old"):
+        authority.rebuild_with_authorities(rejected, plan=plan)
+    assert not rejected.db.exists()
+    assert rm.file_digest(cfg.db) == prior["prior_sha256"]
 
 
 def test_rebuild_preserves_absent_official_metadata_tables(tmp_path):

@@ -5,6 +5,7 @@ in that directory. These evidence checks require both genuine snapshots.
 """
 
 import hashlib
+import itertools
 import json
 import os
 import shutil
@@ -109,6 +110,35 @@ def test_all_faction_prices_survive_wire_budget(db, name):
         source, = row["points_sources"]
         assert (source["date"], source["date_kind"]) == ("2026-11-29", "snapshot_capture")
     assert "Codex" in wire.get("source_scope", "") or "完整兵牌" in unit.get("source_scope", "")
+
+
+@pytest.mark.parametrize("name", ["Helbrute", "地狱兽"])
+def test_mixed_current_and_historical_prices_survive_every_order(db, name):
+    history = {"Pedro Kantor": 80, "Marneus Calgar in Armour of Antilochus": 155}
+    for order in itertools.permutations([*history, name]):
+        result = calc_points(list(order), db_path=db)
+        original = json.loads(json.dumps(result))
+        wire = _wire(result)
+        assert result == original
+        assert len(wire["units"]) == 3
+        assert "_truncated_fields" not in wire and "_omitted_fields" not in wire
+        for query, actual, expected in zip(order, wire["units"], result["units"]):
+            if query in history:
+                assert actual["points"] is None and actual["historical_points"] == history[query]
+                assert actual["historical_points_source"] == expected["historical_points_source"]
+                continue
+            rows = actual.get("candidates") or actual["same_name_other_factions"]
+            assert sorted(row["points"] for row in rows) == [105, 110, 120, 125]
+            if not expected.get("candidates"):
+                assert actual == expected
+                continue
+            for row, candidate in zip(rows, expected["candidates"]):
+                for key in ("name_en", "query", "faction_slug", "points", "points_sources"):
+                    assert row[key] == candidate[key]
+                source, = row["points_sources"]
+                price, = row["official_prices"]
+                assert {"unit_name": row["name_en"], "faction_slug": row["faction_slug"],
+                        "cost": row["points"], "source_url": source["url"], **price} == candidate["official_prices"][0]
 
 
 def test_reviewed_kharn_nickname_projection(db, tmp_path):

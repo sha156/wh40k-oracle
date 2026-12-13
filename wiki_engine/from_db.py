@@ -23,9 +23,11 @@ import argparse
 import json
 import re
 import sqlite3
+from itertools import groupby
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from db_compile.point_tiers import WARGEAR_OPTIONS, model_count
 from wiki_engine._io import (atomic_write_text, load_gen_hashes,
                              save_gen_hashes, text_sha256)
 from wiki_engine.crosslinks import _resolve_known_alias, canonicalize_known_terms, escape_table_pipes
@@ -106,6 +108,65 @@ def _zh_model_desc(desc: str) -> str:
     return "{}个模型{}".format(m.group(1), " " + suffix if suffix else "")
 
 
+_REPEAT_TIERS = {
+    "YOUR UNIT COSTS": ("单位基础点数", None, None),
+    "YOUR 1ST UNIT COSTS": ("第 1 个单位", "YOUR 2ND + UNIT COSTS", "第 2 个单位起"),
+    "YOUR 1ST TO 2ND UNITS COST": ("第 1 至 2 个单位", "YOUR 3RD + UNIT COSTS", "第 3 个单位起"),
+    "YOUR 1ST TO 3RD UNITS COST": ("第 1 至 3 个单位", "YOUR 4TH + UNIT COSTS", "第 4 个单位起"),
+}
+
+
+def _unit_price_lines(points: dict) -> List[str]:
+    """Extend only this unit's explicitly current, internally consistent MFM schedule."""
+    items = points["items"]
+    base = [f'- **{_zh_model_desc(item.get("desc", ""))}** — {item.get("cost")} 分' for item in items]
+    mfm = points.get("mfm") or {}
+    tiers = mfm.get("tiers")
+    if (mfm.get("current") is not True or not isinstance(mfm.get("fetched_at"), str)
+            or not mfm["fetched_at"].strip() or not isinstance(tiers, list)):
+        return base
+    for row in tiers:
+        if (not isinstance(row, dict) or not isinstance(row.get("tier"), str)
+                or not isinstance(row.get("models"), str) or type(row.get("cost")) is not int
+                or row["cost"] < 0):
+            return base
+    groups = [(key, list(rows)) for key, rows in groupby(tiers, key=lambda row: row["tier"])]
+    if len(groups) < 2 or groups[0][0] not in _REPEAT_TIERS:
+        return base
+    first, rows = groups[0]
+    label, repeat, repeat_label = _REPEAT_TIERS[first]
+    expected = [first] + ([repeat] if repeat else [])
+    if groups[-1][0] == WARGEAR_OPTIONS:
+        expected.append(WARGEAR_OPTIONS)
+    if [key for key, _ in groups] != expected:
+        return base
+    if (any(type(item.get("cost")) is not int for item in items)
+            or [(_clean_desc(item.get("desc")).casefold(), item["cost"]) for item in items]
+            != [(row["models"].casefold(), row["cost"]) for row in rows]):
+        return base
+    first_names = {row["models"] for row in rows}
+    if len(first_names) != len(rows):
+        return base
+    lines = [f"### {label}（{first}）", *base]
+    for key, group in groups[1:]:
+        gear = key == WARGEAR_OPTIONS
+        names = {row["models"] for row in group}
+        if len(names) != len(group) or (not gear and names != first_names):
+            return base
+        heading = "装备附加点数，按件另计" if gear else repeat_label
+        lines.extend(["", f"### {heading}（{key}）"])
+        for row in group:
+            name = row["models"]
+            if not name.isprintable() or name != name.strip():
+                return base
+            if gear and not re.fullmatch(r"per [A-Za-z][A-Za-z0-9 '’\-]*", name):
+                return base
+            if not gear and not model_count(name):
+                return base
+            lines.append(f'- **{_zh_model_desc(name)}** — {"+" if gear else ""}{row["cost"]} 分')
+    return lines
+
+
 # 黑图技能正文里的旧译名 → GW 官方译名。**只处理带数值门槛的词条形态**：
 # 实测「横扫」出现在武器名里（利爪横扫 / 长枪-横扫 / 骑枪-横扫，102 页）、
 # 「悬浮死神」是技能名——无参形态一律不动，盲替会把武器和技能改名。
@@ -154,8 +215,10 @@ def check_drift(models, zstats) -> List[Dict]:
             continue
         for off_k, z_k in [("m", "m"), ("t", "t"), ("sv", "sv"),
                            ("w", "w"), ("ld", "ld"), ("oc", "oc")]:
-            ov = re.sub(r'["+\s]', "", str(m[off_k] or ""))
-            zv = re.sub(r'["+\s]', "", str(z.get(z_k) or ""))
+            if m[off_k] is None or z.get(z_k) is None:
+                continue
+            ov = re.sub(r'["+\s]', "", str(m[off_k]))
+            zv = re.sub(r'["+\s]', "", str(z[z_k]))
             if ov and zv and ov != zv:
                 drift.append({"kind": "stat", "model": m["name"], "field": off_k,
                               "official": m[off_k], "zh": z.get(z_k)})
@@ -191,7 +254,8 @@ def load_keyword_zh(conn) -> Dict[str, str]:
 
 
 def render_unit(conn, uid: str, faction_zh: str,
-                zh_kw: Optional[Dict[str, str]] = None) -> Tuple[WikiPage, List[Dict]]:
+                zh_kw: Optional[Dict[str, str]] = None, *,
+                include_price_schedule: bool = True) -> Tuple[WikiPage, List[Dict]]:
     """渲染单个单位为 WikiPage（数值与关键词官方、单位/武器中文名取黑图层）。"""
     zh_kw = load_keyword_zh(conn) if zh_kw is None else zh_kw
     u, models, weapons, abils, zd = _fetch_unit(conn, uid)
@@ -312,9 +376,7 @@ def render_unit(conn, uid: str, faction_zh: str,
         L += ["", "## 单位构成"]
         if is_historical:
             L += ["历史点数：未匹配到本次官方 MFM 快照，以下数值不能作为当前点数。"]
-        for it in pj["items"]:
-            L.append("- **{}** — {} 分".format(
-                _zh_model_desc(it.get("desc", "")), it.get("cost")))
+        L.extend(_unit_price_lines(pj if include_price_schedule else {"items": pj["items"]}))
 
     # Keyword membership comes from the authoritative structure, not stale translations.
     fac_src = kw.get("faction_keywords", [])
@@ -330,6 +392,10 @@ def render_unit(conn, uid: str, faction_zh: str,
     reviewed_sources = unit_sources(conn, uid)
     if u["version"] and "official-preview" in u["version"]:
         L.insert(0, "Official preview datasheet: rules version " + u["version"] + ". Points use the current MFM; later codex wording has not been verified.\n")
+    from db_compile.coverage_notes import coverage_note
+    reviewed_coverage = coverage_note(conn, unit_id=uid)
+    if reviewed_coverage:
+        L.insert(0, reviewed_coverage + "\n")
     fm = WikiPageFrontmatter(
         id=str(u["id"]), name_zh=u["name_zh"], name_en=u["name_en"],
         faction=faction_zh, type="unit", points=points_fm or None,
@@ -352,7 +418,7 @@ def render_unit(conn, uid: str, faction_zh: str,
 
 def generate_faction(conn, fid: str, wiki_root: Path,
                      gen_hashes: Optional[Dict[str, str]] = None, *,
-                     unit_ids: Optional[set[str]] = None) -> Dict:
+                     unit_ids: Optional[set[str]] = None, include_price_schedule: bool = True) -> Dict:
     """生成一个阵营的全部单位页 → wiki/factions/<中文名>/units/。
 
     gen_hashes：H16 生成哈希登记表（None=不参与保护，仅限测试）。目标页有登记值且
@@ -387,7 +453,7 @@ def generate_faction(conn, fid: str, wiki_root: Path,
         if unit_ids is not None and uid not in unit_ids:
             continue
         slug = base if used_slugs[base] == 1 else "{}-{}".format(base, used_slugs[base])
-        page, drift = render_unit(conn, uid, faction_zh, zh_kw)
+        page, drift = render_unit(conn, uid, faction_zh, zh_kw, include_price_schedule=include_price_schedule)
         if policy.has_decisions("unit"):
             mark_page(page, policy, faction=fid)
         if page.fm.lifecycle:
@@ -419,7 +485,8 @@ def generate_faction(conn, fid: str, wiki_root: Path,
 
 
 def generate_all(db_path: Path, wiki_root: Path,
-                 only: Optional[str] = None, *, unit_ids: Optional[set[str]] = None) -> List[Dict]:
+                 only: Optional[str] = None, *, unit_ids: Optional[set[str]] = None,
+                 include_price_schedule: bool = True) -> List[Dict]:
     if unit_ids is not None and not only:
         raise ValueError("Unit IDs require a faction")
     conn = sqlite3.connect(str(db_path))
@@ -430,7 +497,8 @@ def generate_all(db_path: Path, wiki_root: Path,
             r["faction_id"] for r in conn.execute(
                 "SELECT DISTINCT faction_id FROM units "
                 "WHERE faction_id IS NOT NULL ORDER BY faction_id")]
-        return [generate_faction(conn, fid, wiki_root, gen_hashes=gen_hashes, unit_ids=unit_ids)
+        return [generate_faction(conn, fid, wiki_root, gen_hashes=gen_hashes, unit_ids=unit_ids,
+                                 include_price_schedule=include_price_schedule)
                 for fid in fids]
     finally:
         conn.close()
@@ -465,13 +533,17 @@ def main() -> None:
         len(reps), total, total_zh, total - total_zh, total_drift))
     # 持久化漂移清单（官方值已渲染，仅披露供人工核对官网↔黑图书馆分歧）
     if total_drift and not args.unit_id:
-        lines = ["# from_db 数值漂移报告（官方结构库 ↔ 黑图书馆中文层）", "",
-                 "> 渲染一律用官方值。以下为两源不一致处，供人工核对官网真值。", ""]
+        lines = ["# from_db 数值漂移与名称冲突报告", "",
+                 "> 数值差异以官方结构库为准。名称冲突表示中文名称无法按所列属性唯一匹配。", ""]
         for r in reps:
             if not r["drift"]:
                 continue
             lines.append("## {}（{}）".format(r["faction"], r["fid"]))
             for d in r["drift"]:
+                if d["kind"] == "weapon_name_collision":
+                    lines.append("- {} · {}武器中文名称冲突：A/S/AP/D `{}`".format(
+                        d["unit"], d["side"], d["statline"]))
+                    continue
                 lines.append("- {} · {}/{}：官方 `{}` ≠ 中文 `{}`".format(
                     d.get("unit"), d.get("model", ""), d.get("field"),
                     d.get("official"), d.get("zh")))

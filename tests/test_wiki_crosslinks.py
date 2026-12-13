@@ -266,6 +266,27 @@ class TestInjectionGuards:
     """gnhf 审查模块 6 F2：词界/阵营门——1715 单位名全局扫描曾产出 125 处
     词中注入与跨阵营错链（堡主战斧→SM Castellan、兽人页先知→灵族 Farseer）。"""
 
+    def test_exact_bearer_takes_priority_over_ability_on_repeated_passes(self):
+        unit = "factions/test/units/smith.md"
+        source = "factions/test/enhancements/crown.md"
+        effect = "Extend the Smith and Repair abilities.\n\n## 携带限制\n\n"
+        page = _make_page(body=effect + "Smith model only.")
+        page.fm.type = "enhancement"
+        for _ in range(2):
+            page = inject_wikilinks(page, {"Smith": unit}, self_path=source)
+            assert page.body == effect + f"[[{unit}|Smith]] model only."
+
+    def test_changelog_does_not_infer_faction_enhancement_from_prose(self):
+        target = "factions/other/enhancements/shield.md"
+        body = f"卫戍守护者或风暴守护者。[[{target}|守护者]]"
+        page = _make_page(body=body)
+        page.fm.type = "changelog"
+        out = inject_wikilinks(page, {"守护者": target}, self_path="changelog/factions/test.md")
+        assert out.body == body
+        page.fm.type = "detachment"
+        out = inject_wikilinks(page, {"守护者": target}, self_path="factions/other/detachments/test.md")
+        assert out.body.count(target) == 2
+
     def test_cross_faction_unit_target_not_injected(self):
         page = _make_page(name_zh="加兹古尔", name_en="Ghazghkull",
                           body="据说虚空幽龙很强。")

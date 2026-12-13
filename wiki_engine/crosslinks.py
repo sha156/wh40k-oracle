@@ -307,6 +307,56 @@ def _parse_frontmatter_yaml(text: str) -> Optional[Dict]:
     return result
 
 
+_CHANGELOG_DETACHMENTS = {
+    ("space-marines", "## 烈火风暴突击分队分遣队"): ("星际战士", "Firestorm Assault Force", "000008481"),
+}
+_ENHANCEMENT_ENTRY = re.compile(r"^### ([^\[\]\n]+)强化( \U0001f195)?$", re.MULTILINE)
+
+
+class _LinkTargets(dict):
+    """Keep canonical enhancement candidates before the global first-name-wins merge."""
+
+    def __init__(self):
+        super().__init__()
+        self.enhancements: Dict[Tuple[str, str, str], Set[Tuple[str, Optional[str]]]] = {}
+
+    def add_enhancement(self, path, fm):
+        faction = _faction_of(path)
+        if (not faction or faction != fm.get("faction") or "/enhancements/" not in path
+                or not isinstance(fm.get("detachment"), str)):
+            return
+        for name in (fm.get("name_zh"), fm.get("name_en")):
+            if isinstance(name, str) and name:
+                key = faction, fm["detachment"], name
+                self.enhancements.setdefault(key, set()).add((path, fm.get("detachment_id")))
+
+
+def _link_changelog_entries(page, self_path, targets):
+    slug = str(page.fm.id).removeprefix("changelog-")
+    if page.fm.id != f"changelog-{slug}" or self_path != f"changelog/factions/{slug}.md":
+        return page.body
+    lines = page.body.split("\n")
+    binding = None
+    for index, line in enumerate(lines):
+        if re.match(r"^ {0,3}#{1,2}(?:\s|$)", line):
+            binding = _CHANGELOG_DETACHMENTS.get((slug, line))
+        if not binding:
+            continue
+        entry = _ENHANCEMENT_ENTRY.fullmatch(line)
+        if not entry:
+            continue
+        faction, detachment, detachment_id = binding
+        if page.fm.faction and page.fm.faction != faction:
+            continue
+        name = entry.group(1)
+        matches = targets.enhancements.get((faction, detachment, name), set())
+        if len(matches) == 1:
+            path, parent_id = next(iter(matches))
+            if parent_id is None or parent_id == detachment_id:
+                lines[index] = f"### [[{path}|{name}]]强化{entry.group(2) or ''}"
+    return "\n".join(lines)
+
+
 def load_link_targets(pages_dir: Path, *, policy=None, unavailable_paths=None) -> Dict[str, str]:
     """扫描 wiki/ 下所有 .md 文件，构建 {名称: 相对路径} 索引。
 
@@ -316,14 +366,14 @@ def load_link_targets(pages_dir: Path, *, policy=None, unavailable_paths=None) -
     from wiki_engine.lifecycle import current_page
     from wiki_engine.models import WikiPageFrontmatter
 
-    targets: Dict[str, str] = {}
+    targets = _LinkTargets()
     for md_file in sorted(pages_dir.rglob("*.md")):
         try:
             text = md_file.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
         fm = _parse_frontmatter_yaml(text)
-        if not fm:
+        if not fm or fm.get("type") == "redirect":
             continue
         rel_path = md_file.relative_to(pages_dir).as_posix()
         if not current_page(WikiPageFrontmatter.from_dict(fm), policy):
@@ -337,6 +387,9 @@ def load_link_targets(pages_dir: Path, *, policy=None, unavailable_paths=None) -
             # 自动扫描注入，会把 [双联] 错误改写成嵌套的 [[[...]]]。
             # 这类裸关键词断链改由 canonicalize_known_terms() 精确修复。
             continue
+
+        if fm.get("type") == "enhancement":
+            targets.add_enhancement(rel_path, fm)
 
         # 注册各种名称
         names_found: List[str] = []
@@ -408,6 +461,8 @@ def inject_wikilinks(
     返回新的 WikiPage（不可变模式——创建新对象）。
     """
     body = page.body
+    if page.fm.type == "changelog" and isinstance(link_targets, _LinkTargets):
+        body = _link_changelog_entries(page, self_path, link_targets)
     # 构建"不链接自己"的名称集合
     self_names: Set[str] = set()
     if page.fm.name_zh:
@@ -419,6 +474,7 @@ def inject_wikilinks(
 
     # 将别名映射也加入候选（社区译名 → wiki 页名）
     if term_aliases:
+        link_targets = dict(link_targets)
         for alias, target_en in term_aliases.items():
             if target_en in link_targets and alias not in link_targets:
                 link_targets[alias] = link_targets[target_en]
@@ -431,9 +487,7 @@ def inject_wikilinks(
         key=lambda x: -len(x[0]),
     )
 
-    # 记录每个名称是否已经链接过
-    linked: Set[str] = set()
-    modified = False
+    modified = body != page.body
 
     def _link_spans(text: str):
         # 已有 [[...]] 的字符区间——name 落在其中（尤其是路径里）不得再注入，
@@ -443,7 +497,7 @@ def inject_wikilinks(
 
     self_faction = _faction_of(self_path)
     for name, path in candidates:
-        if name in linked or len(name) < 2:
+        if len(name) < 2:
             continue
         # This Ork stratagem translation is also ordinary temporal prose.
         # Matching "until the next turn" must not imply use of that stratagem.
@@ -464,17 +518,35 @@ def inject_wikilinks(
         if (self_path is not None and target_faction is not None
                 and "/units/" in path and target_faction != self_faction):
             continue
+        if page.fm.type == "changelog" and "/enhancements/" in path:
+            continue
         # 用正则查找 name 首个「不在任何已有 [[...]] 区间内」的出现处
         pattern = _name_pattern(name)
         spans = _link_spans(body)
-        match = next((m for m in pattern.finditer(body)
+        if page.fm.type == "changelog":
+            spans.extend(entry.span() for entry in _ENHANCEMENT_ENTRY.finditer(body))
+        search_start, search_end = 0, len(body)
+        if page.fm.type == "enhancement" and "/units/" in path:
+            if any(link.group(1).removesuffix(".md") == path.removesuffix(".md")
+                   for link in _WIKILINK_RE.finditer(body)):
+                continue
+            heading = re.search(r"(?m)^## 携带限制\n", body)
+            if heading:
+                restriction = re.split(r"(?m)^#{1,2} ", body[heading.end():], maxsplit=1)[0]
+                if pattern.search(strip_wikilinks(restriction)):
+                    search_start = heading.end()
+                    search_end = search_start + len(restriction)
+        match = next((m for m in pattern.finditer(body, search_start, search_end)
                       if not any(s <= m.start() < e for s, e in spans)), None)
         if match:
             start, end = match.start(), match.end()
+            if any((link.group(2) or link.group(1)) == name
+                   and link.group(1).removesuffix(".md") == path.removesuffix(".md")
+                   for link in _WIKILINK_RE.finditer(body, 0, start)):
+                continue
             # 注入链接
             link = "[[{}|{}]]".format(path, name)
             body = body[:start] + link + body[end:]
-            linked.add(name)
             modified = True
 
     if modified:
@@ -541,8 +613,7 @@ def inject_all(
         if parsed is None or not current_page(parsed.fm, policy):
             continue
         rel = md_file.relative_to(pages_dir).as_posix()
-        if (unavailable_paths or policy and (policy.decisions or policy.containers)) and (
-                rel in gen_hashes and text_sha256(text) != gen_hashes[rel]):
+        if rel in gen_hashes and text_sha256(text) != gen_hashes[rel]:
             continue
         if unavailable_paths and rel in gen_hashes:
             def remove_unavailable_link(match):
@@ -558,7 +629,7 @@ def inject_all(
         if canonical_body != parsed.body:
             parsed = WikiPage(fm=parsed.fm, body=canonical_body)
 
-        result = inject_wikilinks(parsed, dict(targets), term_aliases,
+        result = inject_wikilinks(parsed, targets, term_aliases,
                                   self_path=rel)
         escaped_body = escape_table_pipes(result.body)
         if escaped_body != result.body:

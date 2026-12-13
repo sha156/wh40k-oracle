@@ -54,6 +54,12 @@ def _extract_summary(body: str, max_chars: int = 80) -> str:
     """
     from wiki_engine.crosslinks import strip_wikilinks
     lines = strip_wikilinks(body).strip().split("\n")
+    if lines[0].startswith("Source coverage: "):
+        for warning in ("Current rule body unverified.", "Historical full body, not verified current rules.",
+                        "Only the listed fields are verified; full body unverified.",
+                        "Price evidence only; no canonical body, models or weapons."):
+            if warning in lines[0] and len(warning) <= max_chars:
+                return warning
     summary_parts = []
     for line in lines:
         line = line.strip()

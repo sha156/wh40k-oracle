@@ -12,7 +12,7 @@ git archive --format=zip --output="$scratch/baseline.zip" b3915e8f7 wiki
   --wiki "$scratch/replay" --refined "$scratch/refined"
 ```
 
-The replay checks the exact input wiki and database bytes. The existing entity generator and crosslink pass supply the reviewed canonical pages and redirects. The replay attaches each original rule body to its redirect after checking both original entity identities and their registered hashes. The World Eaters pages come from faction generation and the unit crosslink pass. The standard index and lint builders then produce the reports from the scoped wiki. The complete output must match the reviewed handoff digest before the command publishes it to the scratch destination. Repeating the replay with the same destination verifies the digest and preserves the existing files.
+The replay checks the exact input wiki and database bytes. The entity generator preserves the original body in each redirect. The replay checks both entity identities, their registered hashes and the entire archived body. For this historical snapshot only, the World Eaters generator reproduces the original first-tier price display before crosslinking. Normal generation includes the verified repeat prices and equipment charges. The standard index and lint builders then produce the reports from the scoped wiki. The complete output must match the reviewed handoff digest before the command publishes it to the scratch destination. Repeating the replay with the same destination verifies the digest and preserves the existing files.
 
 Set the three F3 test inputs to those copied assets and run the focused suite with JUnit XML output.
 

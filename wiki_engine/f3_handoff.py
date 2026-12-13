@@ -83,7 +83,7 @@ def _stage_handoff(baseline: Path, db: Path, refined: Path, workspace: Path) -> 
         shutil.copytree(baseline, stage)
 
     entity_report = generate_entities(db, entities)
-    unit_reports = generate_units(db, units, only='WE')
+    unit_reports = generate_units(db, units, only='WE', include_price_schedule=False)
     if entity_report['conflicts'] or any(report['conflicts'] for report in unit_reports):
         raise ValueError('The F3 generators reported protected page conflicts')
     policy = Lifecycle.from_path(db)
@@ -110,12 +110,12 @@ def _stage_handoff(baseline: Path, db: Path, refined: Path, workspace: Path) -> 
         _entity(read_registered(baseline, hashes, new), identity, 'enhancement', faction, new)
         current = read_registered(entities, entity_hashes, new)
         page = _entity(current, identity, 'enhancement', faction, new)
-        stub = read_registered(entities, entity_hashes, old)
-        redirect = f'已移至 [[{new}|{page.fm.name_en}]]。'
-        expected_stub = WikiPage(WikiPageFrontmatter(id='', type='redirect'), redirect).to_markdown()
-        if stub != expected_stub:
+        archived = read_registered(entities, entity_hashes, old)
+        redirect = f'已移至 [[{new}|{page.fm.name_en}]]。\n\n## 历史规则（旧版）\n\n{original.body}'
+        expected = WikiPage(WikiPageFrontmatter(id='', type='redirect'), redirect).to_markdown()
+        if archived != expected:
             raise ValueError(f'The entity generator did not produce the reviewed redirect for {old}')
-        write_page(old, expected_stub + '\n\n## 历史规则（旧版）\n\n' + original.body)
+        write_page(old, archived)
         write_page(new, current)
 
     for identity, slug in WORLD_EATERS:

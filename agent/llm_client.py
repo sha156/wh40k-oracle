@@ -45,8 +45,11 @@ _TOOL_ARG_HINTS: Dict[str, str] = {
     "entity_resolver": '{"name": "中文/英文/俗名"}',
     "calc_points": ('{"unit_list": ["单位名", ...]}：中文名/英文名/canonical id 都可以，'
                     '明确查历史点数时可加 "include_historical": true，历史点数不计入现行总分。'
-                    '请保留普通/装备版本等完整限定名。historical_points是已删除资料的旧点数，'
-                    '必须标注历史，不能当当前点数或替换成另一个同名版本；'
+                    '请保留普通/装备版本等完整限定名。historical_points 必须标注历史，'
+                    '不能当当前点数或替换成另一个同名版本。historical_points_source 中的 lifecycle '
+                    '只说明归档。来源为官方 MFM 且 date_kind 为 snapshot_capture 并有 date 时才引用抓取日。'
+                    '仅当有 mfm_checked_at 时才说明该日检查未匹配，不能据此推断删除。只有 historical_record '
+                    '明确记录已删除时，才将对应的第三方资料标为已删除。'
                     '一次问多个单位就把它们全部放进同一个 unit_list（返回值逐个对应，'
                     '答题时四个问了几个就要给几个）'),
     "rag_search": '{"query": "自然语言问题"}',
@@ -145,8 +148,10 @@ _NEXT_STEP_CONTRACT = """你是「铁幕」，战锤40K规则参谋（现行第1
 - content 里每条关键信息后标注 [《书名》第X页]；来源未记录页码时，按工具所给的名称和日期引用，不补造页码。
 - get_datasheet / calc_points 的 body_sources、points_sources 和 historical_record.provenance 分别对应
   兵牌、点数和第三方历史记录。get_weapon_profile 的 sources 按 unit_id 关联持有单位的兵牌来源。
-  点数为空且有 historical_points 和 historical_points_source 时，给出旧档位的数值、模型数与抓取日，
-  并单独交代最新快照的未匹配检查。没有证据时不要推断退役、Legends 或完整现行规则。
+  点数为空且有 historical_points 和 historical_points_source 时，给出已记录的历史数值和模型数。
+  lifecycle 只说明归档，不能据此推断删除、未匹配或来源。来源为官方 MFM 且 date_kind 为
+  snapshot_capture 并有 date 时才引用点数抓取日。仅当有 mfm_checked_at 时才说明该日检查未匹配。
+  没有证据时不要推断退役、Legends 或完整现行规则。
   把用到的来源名称及 date 写进最终正文，并按 date_kind 说明日期类型。
   MFM 抓取日仅用于所引点数，不是生效日，也不能给兵牌正文定年。记录修订日、预览发布日期和本地缓存
   修改日各有其范围；只有 mfm_checked_at 时，那是未匹配检查的日期。date 为空时明说来源没有记录日期。
@@ -477,6 +482,9 @@ def _deduplicate_price_views(payload: Dict[str, Any]) -> Dict[str, Any]:
         candidates = unit.get("candidates") if unit.get("points_only") else None
         if candidates and unit.get("ambiguous"):
             unit = unit.copy()
+            scope, note = unit.get("source_scope"), unit.get("note")
+            if isinstance(scope, str) and scope and isinstance(note, str):
+                unit["note"] = note.replace(f" {scope} ", " ", 1)
             for key in ("points_sources", "official_prices"):
                 candidate_rows = [row for candidate in candidates for row in candidate.get(key, [])]
                 if all(row in candidate_rows for row in unit.get(key, [])):
@@ -489,6 +497,40 @@ def _deduplicate_price_views(payload: Dict[str, Any]) -> Dict[str, Any]:
                 unit.pop("price_sources", None)
         units.append(unit)
     return {**payload, "units": units}
+
+
+def _pack_price_payload(payload: Dict[str, Any]) -> str:
+    """Keep complete candidate citations and remove only recoverable single-tier mirrors."""
+    reduced = _deduplicate_price_views(payload)
+    if _fits(reduced):
+        return _serialized(reduced)
+    units = []
+    links = []
+    for unit in reduced["units"]:
+        if not (unit.get("points_only") and unit.get("ambiguous") and unit.get("candidates")):
+            units.append(unit)
+            continue
+        candidates = []
+        for candidate in unit["candidates"]:
+            prices = candidate.get("official_prices") or []
+            sources = candidate.get("points_sources") or []
+            if len(prices) == len(sources) == 1 and sources[0].get("status") == "published_snapshot":
+                price, source = prices[0], sources[0]
+                mirrors = {"unit_name": candidate.get("name_en"), "faction_slug": candidate.get("faction_slug"),
+                           "cost": candidate.get("points"), "source_url": source.get("url")}
+                if all(value is not None and price.get(key) == value for key, value in mirrors.items()):
+                    details = {key: value for key, value in price.items() if key not in mirrors}
+                    candidate = {**candidate, "official_prices": [details]}
+                    links.append({"url": source["url"], "fetched_at": price.get("fetched_at")})
+            candidates.append(candidate)
+        units.append({**unit, "candidates": candidates})
+    compact = {**reduced, "units": units}
+    if links and all(link in links for link in compact.get("official_sources", [])):
+        compact.pop("official_sources", None)
+    text = json.dumps(compact, ensure_ascii=False, default=_json_default, separators=(",", ":"))
+    if len(text) <= _TOOL_MESSAGE_LIMIT:
+        return text
+    return _pack_mapping_payload(reduced, "calc_points")
 
 
 def _render_loop_message(msg: Dict[str, Any]) -> Optional[Dict[str, str]]:
@@ -541,9 +583,8 @@ def _render_loop_message(msg: Dict[str, Any]) -> Optional[Dict[str, str]]:
                 if len(content) > _TOOL_MESSAGE_LIMIT:
                     content = _pack_datasheet_payload(payload)
             elif isinstance(payload, dict) and not isinstance(payload.get("passages"), list):
-                if name == "calc_points":
-                    payload = _deduplicate_price_views(payload)
-                content = _pack_mapping_payload(payload, name)
+                content = (_pack_price_payload(payload) if name == "calc_points"
+                           else _pack_mapping_payload(payload, name))
             if citations:
                 content += "\n[兵牌来源证据]\n" + _serialized(citations)
             if ability_evidence:

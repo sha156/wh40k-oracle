@@ -607,8 +607,13 @@ def _write_entity(wiki_root, rel, page, prior, gen_hashes, report):
     for old in sorted(prior.keys() - {rel}):
         # Keep incoming links to historical slugs. Link stubs have no entity ID
         # and are excluded from indexes, but their links still undergo lint.
+        previous = WikiPage.from_markdown((wiki_root / old).read_text(encoding="utf-8"))
+        if previous is None or (previous.fm.type, previous.fm.id) != (prior[old].type, prior[old].id):
+            if old not in report["conflicts"]:
+                report["conflicts"].append(old)
+            continue
         stub = WikiPage(WikiPageFrontmatter(id="", type="redirect"),
-                        f"已移至 [[{rel}|{page.fm.name_en}]]。\n")
+                        f"已移至 [[{rel}|{page.fm.name_en}]]。\n\n## 历史规则（旧版）\n\n{previous.body}")
         _write(wiki_root, old, stub, gen_hashes, report)
 
 

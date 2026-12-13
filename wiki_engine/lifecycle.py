@@ -48,7 +48,7 @@ def historical_page(wiki_root, hit, policy):
 
 
 def current_page(fm, policy=None):
-    if fm.lifecycle or fm.current_play is False:
+    if fm.type == "redirect" or fm.lifecycle or fm.current_play is False:
         return False
     if policy is None or not (policy.decisions or policy.containers):
         return True

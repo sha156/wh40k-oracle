@@ -19,6 +19,36 @@ from wiki_engine.entity_pages import (generate_all, has_column, load_payload_nam
 ZH: dict = {}
 
 
+@pytest.mark.parametrize("edited", [False, True])
+def test_redirect_preserves_registered_history_and_respects_edits(tmp_path, edited):
+    from wiki_engine._io import text_sha256
+    from wiki_engine.build_outputs import scan_wiki_pages
+    from wiki_engine.crosslinks import inject_all
+    from wiki_engine.entity_pages import _existing_entity_pages, _write_entity
+    from wiki_engine.models import WikiPage, WikiPageFrontmatter
+
+    old, current = "old.md", "current.md"
+    original = WikiPage(WikiPageFrontmatter(id="10", type="enhancement", name_en="Old"),
+                        "Current remains plain. [[BLAST]]")
+    page = WikiPage(WikiPageFrontmatter(id="10", type="enhancement", name_en="Current"), "New.")
+    text = original.to_markdown()
+    hashes = {old: text_sha256(text)}
+    (tmp_path / old).write_text(text + (" Edited." if edited else ""), encoding="utf-8")
+    report = {"conflicts": []}
+    _, prior = _existing_entity_pages(tmp_path, hashes)
+    _write_entity(tmp_path, current, page, prior["enhancement", "10"], hashes, report)
+    if edited:
+        assert report["conflicts"] == [old]
+        assert (tmp_path / old).read_text(encoding="utf-8") == text + " Edited."
+        return
+    inject_all(tmp_path)
+    saved = (tmp_path / old).read_text(encoding="utf-8")
+    assert text_sha256(saved) == hashes[old]
+    assert WikiPage.from_markdown(saved).body == (
+        f"已移至 [[{current}|Current]]。\n\n## 历史规则（旧版）\n\n" + original.body)
+    assert [item.source_rel for item in scan_wiki_pages(tmp_path)] == [current]
+
+
 def _rows(sql: str, values):
     """把字面值做成 sqlite3.Row（渲染函数按列名取值）。"""
     conn = sqlite3.connect(":memory:")

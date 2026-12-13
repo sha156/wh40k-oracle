@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import datetime
 import json
 import logging
 import re
@@ -38,6 +39,10 @@ class StructuringLLM(Protocol):
 
 _PAGE_REF = re.compile(r"\[\s*《([^》\n]+)》\s*第\s*([0-9]{1,7})\s*页\s*\]")
 _CITE_NUMBER = re.compile(r"\[([0-9]+)\]")
+_MFM_URL = re.compile(
+    r"https://(?:mfm\.warhammer-community\.com(?:/[^\s\\]*)?"
+    r"|40k-rules\.warhammer-community\.com/en/[a-z0-9-]+/?)"
+)
 
 
 def _historical_records(recorder: TraceRecorder) -> List[Dict[str, Any]]:
@@ -58,9 +63,9 @@ def _derive_cites(result: AgentResult, recorder: TraceRecorder) -> List[Cite]:
     cites: List[Cite] = []
     seen = set()
 
-    def _add(book, page=None, section=None, term=None, wiki="", url=None):
+    def _add(book, page=None, section=None, term=None, wiki="", url=None, capture_date=None):
         page = page if isinstance(page, int) and page > 0 else None
-        key = (book, page, term, url)
+        key = (book, page, term, url, capture_date)
         if key in seen or not book:
             return
         seen.add(key)
@@ -118,6 +123,30 @@ def _derive_cites(result: AgentResult, recorder: TraceRecorder) -> List[Cite]:
             for source in evidence.get("official_sources", []):
                 _add("Munitorum Field Manual", section="官方当前点数",
                      url=source.get("url"))
+    for evidence in recorder.get_results("calc_points"):
+        if not isinstance(evidence, dict) or not evidence.get("found"):
+            continue
+        for unit in _evidence_unit_rows(evidence):
+            source = unit.get("historical_points_source")
+            if (unit.get("historical_points") is None or unit.get("points") is not None
+                    or not isinstance(source, dict) or source.get("status") != "historical"
+                    or source.get("name") != "Munitorum Field Manual (MFM)"
+                    or source.get("date_kind") != "snapshot_capture"):
+                continue
+            day, url = source.get("date"), source.get("url")
+            if not isinstance(day, str):
+                continue
+            try:
+                if datetime.date.fromisoformat(day).isoformat() != day:
+                    continue
+            except ValueError:
+                continue
+            if not isinstance(url, str) or not _MFM_URL.fullmatch(url):
+                continue
+            term = unit.get("name_en") or unit.get("query") or unit.get("unit_id")
+            if isinstance(term, str) and term:
+                _add("Munitorum Field Manual", section=f"历史点数 · 抓取日 {day}", term=term, url=url,
+                     capture_date=day)
     for record in _historical_records(recorder):
         # The cached POST endpoint is provenance, not a navigable card URL.
         _add("黑图书馆 · 历史缓存（第三方，已删除）", section="历史资料，非当前点数",

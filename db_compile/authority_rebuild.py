@@ -107,7 +107,8 @@ def _read(path: Path, fn):
 
 
 def make_plan(cfg, *, retention: dict[str, Any] | None,
-              current_snapshot: Path, extra_files: dict[str, str | None] | None = None) -> dict[str, Any]:
+              current_snapshot: Path, extra_files: dict[str, str | None] | None = None,
+              coverage_delta=None, retained_historical_price_ids=()) -> dict[str, Any]:
     """Prepare a portable explicit plan for caller review, without building.
 
     Independent retained table/prior pins are supplied by the caller; this does
@@ -138,13 +139,16 @@ def make_plan(cfg, *, retention: dict[str, Any] | None,
             return (rm.capture_body_witnesses(conn, bundle=bundle, plan=retention),
                     rm.capture_localized_witnesses(conn, bundle=bundle, plan=retention, bindings=bindings))
         body, localized = _read(Path(retention["prior_path"]), capture)
-    return {"schema_version": 1, "config": _config(cfg), "files": pins, "trees": trees,
+    plan = {"schema_version": 1, "config": _config(cfg), "files": pins, "trees": trees,
             "current_snapshot": str(snapshot), "retention": retention,
             "body_witnesses": body, "body_sha256": _sha(body) if body is not None else None,
             "localized_witnesses": localized,
             "localized_sha256": _sha(localized) if localized is not None else None,
             "bundle_sha256": _sha(bundle) if bundle is not None else None,
-            "coverage_delta": None}
+            "coverage_delta": coverage_delta}
+    if retained_historical_price_ids:
+        plan["retained_historical_price_ids"] = list(retained_historical_price_ids)
+    return plan
 
 
 def retention_from_local_prior(path: Path) -> dict[str, Any]:
@@ -214,9 +218,18 @@ def config_from_plan(plan):
 
 
 def _check_inputs(cfg, plan) -> None:
-    rm._object(plan, {"schema_version", "config", "files", "trees", "current_snapshot", "retention",
+    fields = {"schema_version", "config", "files", "trees", "current_snapshot", "retention",
         "body_witnesses", "body_sha256", "localized_witnesses", "localized_sha256",
-        "bundle_sha256", "coverage_delta"}, "authority plan")
+        "bundle_sha256", "coverage_delta"}
+    if "retained_historical_price_ids" in plan:
+        fields.add("retained_historical_price_ids")
+        ids = plan["retained_historical_price_ids"]
+        if (plan.get("retention") is None or not isinstance(ids, list) or not ids
+                or any(not isinstance(uid, str) or not uid for uid in ids) or len(set(ids)) != len(ids)):
+            raise ValueError("Historical price retention requires unique IDs and a pinned prior")
+    if "release_profile" in plan:
+        fields.add("release_profile")
+    rm._object(plan, fields, "authority plan")
     if type(plan["schema_version"]) is not int or plan["schema_version"] != 1 or plan["config"] != _config(cfg):
         raise ValueError("Authority plan configuration mismatch")
     snapshot = Path(plan["current_snapshot"])
@@ -224,6 +237,8 @@ def _check_inputs(cfg, plan) -> None:
         raise ValueError("Current MFM snapshot must be absolute")
     if not isinstance(plan["files"], dict):
         raise ValueError("Authority plan requires an input fingerprint map")
+    from db_compile import f5_release
+    f5_release._check_release(cfg, plan)
     required, trees = _input_contract(cfg, snapshot)
     if plan["trees"] != trees or not {str(p) for p in required} <= set(plan["files"]):
         raise ValueError("Unmentioned authority input/module membership")
@@ -313,7 +328,29 @@ def _prior_contract(conn) -> dict[str, Any]:
     return {"identities": identities, "archive": [list(r) for r in archive]}
 
 
-def _verify_final(conn, cfg, snapshot, manifests, build, prior_contract, *, derived=None) -> dict[str, Any]:
+def _restore_historical_prices(conn, prior, ids, capture):
+    """Keep exact dated records after proving the fresh projection only rechecked them."""
+    def read_price(connection, uid):
+        rows = rm._query(connection, "SELECT points_json FROM units WHERE id=?", (uid,))
+        if len(rows) != 1:
+            raise MFMConvergenceError("Historical price identity missing: " + uid)
+        return rows[0][0]
+
+    prior_rows = _read(prior, lambda old: {uid: read_price(old, uid) for uid in ids})
+    for uid, raw in prior_rows.items():
+        old = rm._json(raw)
+        old_marker = old.get("mfm", {})
+        if old_marker.get("current") is not False or not old_marker.get("checked_at"):
+            raise MFMConvergenceError("Retained price is missing its historical marker: " + uid)
+        expected = {**old, "mfm": {**old_marker, "checked_at": capture}}
+        if rm._json(read_price(conn, uid)) != expected:
+            raise MFMConvergenceError("Historical price changed during fresh projection: " + uid)
+        conn.execute("UPDATE units SET points_json=? WHERE id=?", (raw, uid))
+    return prior_rows
+
+
+def _verify_final(conn, cfg, snapshot, manifests, build, prior_contract, *, derived=None,
+                  retained_prices=None) -> dict[str, Any]:
     from db_compile.mfm_source import verify_ledger
     from db_compile import mfm, mfm_sync, mfm_history
     rm.verify_source_rows(conn, manifests)
@@ -345,7 +382,10 @@ def _verify_final(conn, cfg, snapshot, manifests, build, prior_contract, *, deri
         data = rm._json(raw)
         marker = data.get("mfm", {}).get("current")
         capture_key = "fetched_at" if uid in matched else "checked_at"
-        if marker is not (uid in matched) or data.get("mfm", {}).get(capture_key) != snapshot["fetched_at"]:
+        if uid in (retained_prices or {}):
+            if uid in matched or raw != retained_prices[uid]:
+                raise MFMConvergenceError("Retained historical price drift: " + uid)
+        elif marker is not (uid in matched) or data.get("mfm", {}).get(capture_key) != snapshot["fetched_at"]:
             raise MFMConvergenceError("Current MFM marker/capture drift: " + uid)
         if uid in matched:
             tiers = [{"tier": tier, "models": models, "cost": cost} for tier, models, cost in matched[uid]]
@@ -464,10 +504,19 @@ def rebuild_with_authorities(cfg, *, plan, retained_bundle=None) -> RebuildResul
                     raise ValueError("New body declaration needs separately reviewed candidate/source witnesses")
                 verified["coverage_delta"] = source_coverage.apply_coverage(
                     conn, declared, expected_records=delta["expected_records"])
+            retained_prices = None
+            if "retained_historical_price_ids" in plan:
+                retained_prices = _restore_historical_prices(conn, prior, plan["retained_historical_price_ids"],
+                                                            snapshot["fetched_at"])
+                verified["retained_historical_price_ids"] = sorted(retained_prices)
             coverage_rows = {table: rm._rows(rm._image(conn, table), table) for table in source_coverage.METADATA_DDL}
             for record in rm._coverage(coverage_rows):
                 source_coverage._check_identity(conn, record)
-            _verify_final(conn, private, snapshot, effective, build, prior_contract, derived=derived)
+            _verify_final(conn, private, snapshot, effective, build, prior_contract, derived=derived,
+                          retained_prices=retained_prices)
+            if "release_profile" in plan:
+                from db_compile import f5_release
+                verified["exhibition"] = f5_release._verify_projection(conn, plan)
             conn.commit()
         except MFMConvergenceError as error:
             error.build = build
@@ -482,7 +531,12 @@ def rebuild_with_authorities(cfg, *, plan, retained_bundle=None) -> RebuildResul
             raise ValueError("Destination changed during private BUILD")
         result = RebuildResult(True, True, build, restoration, verified,
                                _sha(bundle) if bundle is not None else None, _sha(plan))
-        replace_with_retry(candidate, target)
+        if "release_profile" in plan:
+            # Same-directory atomic create-if-absent; cleanup unlinks our private name.
+            f5_release._check_destination(cfg)
+            target.hardlink_to(candidate)
+        else:
+            replace_with_retry(candidate, target)
         published = True
         return result
     finally:

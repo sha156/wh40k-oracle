@@ -67,14 +67,16 @@ def find_entity(
     """
     # 精确匹配
     name_lower = name.strip().lower()
+    has_exact_title = False
     for entry in index:
         if (entry.title_zh and entry.title_zh.lower() == name_lower) or \
            (entry.title_en and entry.title_en.lower() == name_lower):
+            has_exact_title = True
             page = load_entry_page(entry, wiki_root)
             if page is not None and (accept is None or accept(page)):
                 return page
 
-    if exact or not name_lower:
+    if exact or has_exact_title or not name_lower:
         return None
 
     # 模糊匹配：在 title_zh, title_en 中搜索子串
@@ -224,15 +226,23 @@ def query(
 
     返回 {found: bool, page: Optional[WikiPage], results: List[WikiIndexEntry]}。
     """
+    from wiki_engine.lifecycle import current_page
+
     index = load_index(wiki_root)
     if not index:
         return {"found": False, "page": None, "results": []}
 
     # 先尝试精确查找
-    page = find_entity(query_text, index, wiki_root)
+    page = find_entity(query_text, index, wiki_root, accept=lambda item: current_page(item.fm))
     if page is not None:
         return {"found": True, "page": page, "results": []}
 
     # 否则全文检索
-    results = search_entities(query_text, index)
-    return {"found": len(results) > 0, "page": None, "results": results[:10]}
+    results = []
+    for entry in search_entities(query_text, index):
+        candidate = load_entry_page(entry, wiki_root)
+        if candidate is not None and current_page(candidate.fm):
+            results.append(entry)
+            if len(results) == 10:
+                break
+    return {"found": bool(results), "page": None, "results": results}

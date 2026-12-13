@@ -94,6 +94,24 @@ class TestBuildGlobalIndex:
 
 
 class TestBuildFactionIndex:
+    def test_indexes_keep_the_current_body_warning_before_the_capture_details(self, tmp_path):
+        page = WikiPage(WikiPageFrontmatter(id="123", type="unit", faction="tau-empire",
+                                            name_en="Example Unit"),
+                        "Source coverage: Example Unit [unit_id 123; faction TAU; source faction tau-empire; "
+                        "reviewed 2026-12-10]. Body: newer_full_unavailable; verified scope: none; "
+                        "body effective date unverified. Current rule body unverified. More details.")
+        page.source_rel = "factions/tau-empire/units/example.md"
+        for output in (build_global_index([page], tmp_path), build_faction_index([page], "tau-empire", tmp_path)):
+            assert "Example Unit" in output
+            assert output.count("Current rule body unverified.") == 1
+            assert "source faction" not in output
+
+    def test_ordinary_summaries_do_not_inherit_a_later_warning(self):
+        from wiki_engine.build_outputs import _extract_summary
+
+        assert _extract_summary("First paragraph.\n\nCurrent rule body unverified.") == "First paragraph."
+        assert _extract_summary("Source coverage: legacy record.") == "Source coverage: legacy record."
+
     def test_generates_faction_page(self, tmp_path):
         wiki = tmp_path / "wiki"
         _create_test_pages(wiki)

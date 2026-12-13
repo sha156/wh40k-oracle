@@ -414,6 +414,10 @@ LINT_RULES: List[Callable] = [
 
 def auto_fix_broken_links(issues: List[LintIssue], wiki_root: Path) -> int:
     """自动修复确定的断链：用编辑距离匹配替换为最接近的有效路径。"""
+    from wiki_engine._io import load_gen_hashes, text_sha256
+    from wiki_engine.crosslinks import _parse_frontmatter_yaml
+
+    hashes = load_gen_hashes(wiki_root)
     fixed = 0
     # 按文件分组
     by_file: Dict[str, List[LintIssue]] = defaultdict(list)
@@ -426,6 +430,10 @@ def auto_fix_broken_links(issues: List[LintIssue], wiki_root: Path) -> int:
         if not file_path.exists():
             continue
         text = file_path.read_text(encoding="utf-8")
+        if file_rel in hashes and text_sha256(text) != hashes[file_rel]:
+            continue
+        if (_parse_frontmatter_yaml(text) or {}).get("type") == "redirect":
+            continue
         modified = False
         for iss in file_issues:
             if iss.fix_description:

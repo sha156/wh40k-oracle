@@ -245,7 +245,10 @@ def _child_doc(rel_path: str) -> Tuple[Optional[_Doc], Optional[str]]:
     if not target.is_file():
         return None, rel_path
     try:
-        return _read_doc(target), None
+        child = _read_doc(target)
+        if child.fm.get("type") == "redirect":
+            return None, "{}（重定向页）".format(rel_path)
+        return child, None
     except WikiUnavailable as exc:
         return None, "{}（{}）".format(rel_path, exc)
 
