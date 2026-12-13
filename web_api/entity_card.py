@@ -123,7 +123,7 @@ def _split_tag(name: str):
 def _zh_ability(item: dict) -> Ability:
     tag, name = _split_tag(localized_ability_name(item))
     if item.get("source") == "official-db":
-        tag = tag or "官方英文"
+        tag = tag or item.get("source_label", "官方英文")
     return _ability(tag, name, item.get("contentHtml"), ability_content_text(item.get("content")))
 
 

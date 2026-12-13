@@ -261,6 +261,16 @@ def test_preflight_rejects_half_downloaded_snapshot(tmp_path):
     assert embed.ok is False
 
 
+def test_retrieval_off_explains_unavailability_without_model_branding(monkeypatch):
+    from web_api import main
+
+    monkeypatch.setenv("WEB_API_RETRIEVAL", "off")
+    answer = main._run_answer(main.ChatRequest(question="规则查询"))
+    visible = answer.model_dump_json()
+    assert "未启用规则检索" in visible and "军表实验室" in visible
+    assert not re.search("bge-m3|sub2api|astra|deepseek|gpt-6", visible, re.I)
+
+
 def test_retrieval_off_demotes_model_and_index_to_optional(tmp_path, monkeypatch):
     """轻量部署（WEB_API_RETRIEVAL=off）下模型与索引按设计不该在场：
     它们必须降为非必需，否则 ready 天天 false，人就学会无视它。"""

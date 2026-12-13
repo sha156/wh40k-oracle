@@ -12,10 +12,11 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import closing
-from dataclasses import dataclass, field
+from dataclasses import dataclass, replace
 from typing import List, Optional, Tuple
 
 from engines.roster.contracts import Roster
+from engines.roster.library_profiles import library_card
 from engines.roster.points import recompute, total_points
 
 # ── 合成典型目标（标准防御档假人；models 给足以吸收伤害不溢出）─────
@@ -73,7 +74,7 @@ def _has_phase_weapons(attacker, phase: str) -> bool:
     return bool(usable_in_phase(attacker.loadout, phase))
 
 
-def _assemble_phases(db_path, unit):
+def _assemble_phases(db_path, unit, *, weapon_pool=None):
     """装配 unit.loadout，返回每个真有武器的阶段 [(phase, attacker), ...]。
 
     某阶段装配成功但无该阶段武器（如纯近战 loadout 试射击）→ 剔除，避免 0 攻击误评。
@@ -83,7 +84,7 @@ def _assemble_phases(db_path, unit):
     out = []
     for phase in ("shooting", "melee"):
         asm = assemble_attacker(db_path, unit.canonical_id,
-                                models=unit.models, loadout=loadout, phase=phase)
+                                models=unit.models, loadout=loadout, phase=phase, weapon_pool=weapon_pool)
         if (asm and not asm.ambiguous and asm.attacker is not None
                 and _has_phase_weapons(asm.attacker, phase)):
             out.append((phase, asm.attacker))
@@ -111,15 +112,19 @@ def _assess_unit(db_path, unit, n: int, seed: int) -> UnitAssessment:
         coverage = body_support(
             conn, unit_id=unit.canonical_id,
             required_fields={"models", "weapons", "keywords", "composition", "equipment"})
+        card = library_card(conn, unit.canonical_id, unit.profile_set) if unit.profile_set is not None else None
     if not coverage.supported:
         return UnitAssessment(unit.canonical_id, unit.name_en, unit.points,
                               assessed=False, note=coverage.note)
     qualifier = (" " + coverage.note) if coverage.note else ""
+    if unit.profile_set is not None and card is None:
+        return UnitAssessment(unit.canonical_id, unit.name_en, unit.points, assessed=False,
+                              note="导入的装备档案与当前单位不匹配，请重新导入军表。" + qualifier)
     if not unit.loadout:
         return UnitAssessment(
             unit.canonical_id, unit.name_en, unit.points, assessed=False,
             note="需装配（多武器选项池，未指定 loadout → 不评估，不瞎估）" + qualifier)
-    candidates = _assemble_phases(db_path, unit)
+    candidates = _assemble_phases(db_path, unit, weapon_pool=card.profiles() if card else None)
     if not candidates:
         return UnitAssessment(
             unit.canonical_id, unit.name_en, unit.points, assessed=False,
@@ -133,7 +138,7 @@ def _assess_unit(db_path, unit, n: int, seed: int) -> UnitAssessment:
             best = (total, phase, scores)
     return UnitAssessment(
         unit.canonical_id, unit.name_en, unit.points, assessed=True,
-        phase=best[1], scores=tuple(best[2]), note=coverage.note or "")
+        phase=best[1], scores=tuple(best[2]), note=card.source + qualifier if card else coverage.note or "")
 
 
 def _build_summary(assessments: Tuple[UnitAssessment, ...]) -> Tuple[str, ...]:
@@ -174,19 +179,34 @@ def critique(db_path, roster: Roster, n: int = 1000, seed: int = 1234) -> Critiq
     这里**复用** `validate._enhancement_points` 而不是另抄一份求和，正是为了不再长出
     第二套口径——判死刑的权威在 validate，点评页跟着它走。
     """
-    from engines.roster.validate import _coverage_issues, _enhancement_points
+    from engines.roster.validate import _coverage_issues, _enhancement_points, _unit_points
 
     # Validate declarations before price/body consumers, including malformed
     # identity rows that might otherwise disappear during a missing-unit return.
     _coverage_issues(db_path, roster)
     priced = recompute(db_path, roster)
-    assessments = tuple(_assess_unit(db_path, u, n, seed) for u in priced.units)
-    enh_points, enh_issues = _enhancement_points(db_path, priced)
-    total = total_points(priced) + enh_points
+    costs, enh_issues = _enhancement_points(db_path, priced)
+    total = total_points(priced) + sum(costs.values())
+    assessed = []
+    limitations = []
+    for index, (unit, points) in enumerate(zip(priced.units, _unit_points(priced, costs))):
+        assessed.append(_assess_unit(db_path, replace(unit, points=points), n, seed))
+        assessment = assessed[-1]
+        if unit.profile_set and assessment.assessed:
+            limitations.append(f"{index + 1}. {unit.name_en} · 装备数值采用{assessment.note}。")
+        elif "Source coverage:" in assessment.note:
+            limitations.append(assessment.note)
+        for items, reason in ((unit.wargear, "非攻击装备，未模拟特殊效果"),
+                              (unit.unmodeled, "缺少对应档案，未计入伤害")):
+            if items:
+                names = "、".join(f"{count} × {name}" for name, count in items)
+                limitations.append(f"{index + 1}. {unit.name_en} · {names}（{reason}）")
+    assessments = tuple(assessed)
+    if costs:
+        limitations.append(f"强化共 {sum(costs.values())} 分，已计入单位性价比，未模拟强化效果。")
     # 无法定价的强化在 validate 里是 surfaced 告警，这里同样透出：否则「点评总分比验表少」
     # 会变成一个查无实据的差额，用户无从判断是漏计还是库里真没有 cost。
     summary = _build_summary(assessments) + tuple(i.message for i in enh_issues)
     return CritiqueReport(
         total_points=total, assessments=assessments,
-        summary=summary, not_modeled=_NOT_MODELED + tuple(
-            a.note for a in assessments if "Source coverage:" in a.note))
+        summary=summary, not_modeled=tuple(limitations) + _NOT_MODELED)

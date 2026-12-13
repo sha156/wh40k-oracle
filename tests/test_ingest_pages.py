@@ -6,7 +6,9 @@ monkeypatch（H8 收窄后仅对 hf-mirror.com 关 verify，其余请求正常�
 测试全程无网络调用。
 """
 from pathlib import Path
+from types import SimpleNamespace
 
+import pytest
 import requests
 from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
@@ -14,6 +16,22 @@ from langchain_core.documents import Document
 import ingest
 from ingest import _is_hf_mirror_url, delete_stale_chunks, get_book_name
 from tests.conftest import make_pdf
+
+
+def test_rebuild_checks_historical_source_before_clearing_or_loading_refinement(tmp_path, monkeypatch):
+    directory = tmp_path / "data"
+    directory.mkdir()
+    invalid = directory / "Faction Pack Orks.pdf"
+    invalid.write_bytes(b"unverified replacement")
+    vector_store = tmp_path / "index"
+    vector_store.mkdir()
+    marker = vector_store / "index.faiss"
+    marker.write_bytes(b"previous store")
+    monkeypatch.setattr(ingest, "VECTOR_STORE_PATH", vector_store)
+    monkeypatch.setattr(ingest, "parse_args", lambda: SimpleNamespace(data_dir=directory, rebuild=True))
+    with pytest.raises(ValueError, match="Review replacement"):
+        ingest.main()
+    assert marker.read_bytes() == b"previous store"
 
 
 # ── C1：load_pdf 页码 1-based ──

@@ -1,4 +1,11 @@
-import type { Answer, RichText } from "./answer";
+import type { Answer, Cite, RichText } from "./answer";
+
+export function citationPage(cite: Cite): string {
+  if (cite.book === "Core Rules - New 40K Core Rules" && cite.section === "05.04" && cite.page === 18) {
+    return "PDF p.19（索引 p.18）";
+  }
+  return cite.page != null && cite.page > 0 ? `p.${cite.page}` : "";
+}
 
 function plain(spans: RichText): string {
   return spans.map((span) => span.t === "cite" ? `[${span.n}]`
@@ -21,8 +28,8 @@ export function answerMarkdown(question: string, answer: Answer, savedAt = new D
   if (answer.sensitivity) lines.push(`## ${answer.sensitivity.title.replace(/^(?:◭\s*)?敏感性(?:\s*[·:：]\s*)?/, "").trim() || "补充说明"}`, "", plain(answer.sensitivity.text), "");
   lines.push("## 引用", "");
   for (const cite of answer.cites) {
-    const location = cite.page != null && cite.page > 0 ? ` · p.${cite.page}` : "";
-    lines.push(`[${cite.n}] ${cite.book}${location}${cite.term ? ` · ${cite.term}` : ""}`);
+    const location = citationPage(cite);
+    lines.push(`[${cite.n}] ${cite.book}${location ? ` · ${location}` : ""}${cite.term ? ` · ${cite.term}` : ""}`);
     if (cite.section) lines.push(`类别：${cite.section}`);
     if (cite.wiki) lines.push(`Wiki：${cite.wiki}`);
     if (cite.url) lines.push(cite.url);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { answerMarkdown } from "../src/lib/answer-export.ts";
+import { answerMarkdown, citationPage } from "../src/lib/answer-export.ts";
 
 const answer = {
   summary: "One lookup", trace: [], degraded: true,
@@ -20,6 +20,17 @@ test("archive keeps source limits and a lossless snapshot without inventing page
   assert.doesNotMatch(out, /p\.0|p\.undefined/);
   const body = out.split("~~~~json\n")[1].split("\n~~~~")[0];
   assert.deepEqual(JSON.parse(body), { question: "Orders?\nDetails", answer });
+});
+
+test("the reviewed damage section distinguishes the PDF page from its archived index", () => {
+  const cite = { n: 1, book: "Core Rules - New 40K Core Rules", section: "05.04", page: 18, wiki: "" };
+  const out = answerMarkdown("Damage", { ...answer, cites: [cite] });
+  assert.match(out, /PDF p\.19（索引 p\.18）/);
+  assert.match(out, /"page": 18/);
+  assert.equal(citationPage({ ...cite, page: 19 }), "p.19");
+  assert.equal(citationPage({ ...cite, section: "05.03" }), "p.18");
+  assert.equal(citationPage({ ...cite, book: "Another Book" }), "p.18");
+  assert.equal(citationPage({ ...cite, page: undefined }), "");
 });
 
 test("empty answers cannot be saved and missing citations remain explicit", () => {

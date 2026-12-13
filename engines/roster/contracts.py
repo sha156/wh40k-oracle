@@ -25,6 +25,16 @@ class RosterUnit:
     enhancement: Optional[str] = None          # 强化名（英文权威名）
     loadout: Tuple[Tuple[str, int], ...] = ()  # 预留：接模拟器/点评用
     points: Optional[int] = None
+    wargear: Tuple[Tuple[str, int], ...] = ()
+    unmodeled: Tuple[Tuple[str, int], ...] = ()
+    profile_set: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class Formation:
+    names: Tuple[str, ...]
+    dp: int
+    disposition: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -33,6 +43,7 @@ class Roster:
     detachment_id: Optional[str]
     size: str                                  # incursion|strike_force|onslaught
     units: Tuple[RosterUnit, ...] = ()
+    formation: Optional[Formation] = None
 
 
 @dataclass(frozen=True)
@@ -50,6 +61,7 @@ class ValidationReport:
     limit: int
     legal: bool                                # 无 error（surfaced_only 不算 error）
     issues: Tuple[ValidationIssue, ...] = field(default_factory=tuple)
+    unit_points: Tuple[Optional[int], ...] = ()
 
     @property
     def errors(self) -> Tuple[ValidationIssue, ...]:

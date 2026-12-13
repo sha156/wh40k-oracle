@@ -285,6 +285,9 @@ class SimResponse(_CamelModel):
 
 # ── 军表实验室页签（Stage 4 / P6，镜像 web/src/lib/roster.ts）─────────
 
+EquipmentSelection = tuple[Annotated[str, Field(min_length=1, max_length=200)], Annotated[int, Field(ge=1, le=100)]]
+
+
 class RosterUnitIn(_CamelModel):
     """军表单位入参。loadout=[[武器名,数量],...]（点评用；验表可空）。"""
     canonical_id: str = Field(alias="canonicalId")
@@ -294,12 +297,22 @@ class RosterUnitIn(_CamelModel):
     is_warlord: bool = Field(default=False, alias="isWarlord")
     enhancement: Optional[str] = None
     loadout: List[List[Any]] = Field(default=[], max_length=40)
+    wargear: List[EquipmentSelection] = Field(default=[], max_length=40)
+    unmodeled: List[EquipmentSelection] = Field(default=[], max_length=40)
+    profile_set: Optional[str] = Field(default=None, alias="profileSet", min_length=1, max_length=64)
+
+
+class FormationIn(_CamelModel):
+    names: List[str] = Field(min_length=1, max_length=12)
+    dp: int = Field(ge=0, le=999)
+    disposition: Optional[str] = Field(default=None, max_length=100)
 
 
 class RosterIn(_CamelModel):
     """POST /roster/* 请求体。units 上限防点评端点持并发闸跑数百次蒙特卡洛。"""
     faction_id: str = Field(alias="factionId")
     detachment_id: Optional[str] = Field(default=None, alias="detachmentId")
+    formation: Optional[FormationIn] = None
     size: str = "strike_force"
     units: List[RosterUnitIn] = Field(default=[], max_length=60)
 
@@ -315,6 +328,7 @@ class ValidationIssueOut(_CamelModel):
 class ValidationReportOut(_CamelModel):
     """POST /roster/validate 响应（实时重算：点数+编制合法性）。"""
     total_points: int = Field(alias="totalPoints")
+    unit_points: List[Optional[int]] = Field(default=[], alias="unitPoints")
     limit: int
     legal: bool
     issues: List[ValidationIssueOut] = []

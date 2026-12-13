@@ -23,7 +23,9 @@ function IssueRow({ issue }: { issue: ValidationIssue }) {
   );
 }
 
-export function ValidationPanel({ report, pending = false, failed = false }: { report: ValidationReport | null; pending?: boolean; failed?: boolean }) {
+export function ValidationPanel({ report, pending = false, failed = false, imported, partialImport }: {
+  report: ValidationReport | null; pending?: boolean; failed?: boolean; imported?: boolean; partialImport?: boolean;
+}) {
   if (!report) {
     return (
       <div className="border border-dashed border-panel-line bg-[#0d1517] px-4 py-6 text-center font-cond text-[12.5px] tracking-[1px] text-[#5c6f6a] uppercase">
@@ -32,7 +34,9 @@ export function ValidationPanel({ report, pending = false, failed = false }: { r
     );
   }
   const over = report.totalPoints > report.limit;
-  const status = rosterValidationStatus(report);
+  const validation = rosterValidationStatus(report);
+  const status = partialImport && validation === "valid" ? "incomplete" : validation;
+  const subtotal = partialImport || report.unitPoints?.includes(null) || report.issues.some(issue => issue.code === "unit_unpriced");
   const pct = Math.min(100, (report.totalPoints / report.limit) * 100);
   return (
     <div className="clip-plate-10 border border-panel-line bg-panel">
@@ -52,7 +56,7 @@ export function ValidationPanel({ report, pending = false, failed = false }: { r
       </div>
       <div className="px-4 py-3">
         <div className="mb-1 flex items-baseline justify-between font-mono text-[12px]">
-          <span className="text-[#8fa19b]">总点数</span>
+          <span className="text-[#8fa19b]">{imported ? (subtotal ? "本站重算 · 已计分小计" : "本站重算 · 总点数") : "总点数"}</span>
           <span className={over ? "text-redfont" : "text-cyan-glow"}>
             <b className="font-cond text-[18px]">{report.totalPoints}</b>
             <span className="text-[#5c6f6a]"> / {report.limit}</span>
@@ -72,7 +76,7 @@ export function ValidationPanel({ report, pending = false, failed = false }: { r
           </div>
         ) : (
           <p className="mt-3 font-mono text-[11.5px] text-[#5c8a6a]">
-            ✓ 未发现编制问题
+            {partialImport ? "部分原表选项未参与校验，请核对原表记录。" : "未发现编制问题"}
           </p>
         )}
       </div>

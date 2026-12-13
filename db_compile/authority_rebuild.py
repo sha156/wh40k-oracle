@@ -483,7 +483,11 @@ def rebuild_with_authorities(cfg, *, plan, retained_bundle=None) -> RebuildResul
             **({"prior_db_path": prior} if prior is not None else {}))
         if not build.row_counts.get("units") or build.missing_csv or build.skipped or build.unreconciled():
             raise ValueError("Fresh CSV accounting failed")
-        restoration = restore_authority_layers(private)
+        if "release_profile" in plan:
+            from db_compile import f5_release
+            restoration = f5_release._restore_v1(private, plan)
+        else:
+            restoration = restore_authority_layers(private)
         if not restoration.ok:
             return RebuildResult(False, False, build, restoration, {}, _sha(bundle) if bundle else None, _sha(plan))
         conn = sqlite3.connect(candidate.as_uri() + "?mode=rw", uri=True)
@@ -515,7 +519,7 @@ def rebuild_with_authorities(cfg, *, plan, retained_bundle=None) -> RebuildResul
             _verify_final(conn, private, snapshot, effective, build, prior_contract, derived=derived,
                           retained_prices=retained_prices)
             if "release_profile" in plan:
-                from db_compile import f5_release
+                f5_release._retain_v1_overlay(conn, prior)
                 verified["exhibition"] = f5_release._verify_projection(conn, plan)
             conn.commit()
         except MFMConvergenceError as error:

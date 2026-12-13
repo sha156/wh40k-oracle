@@ -62,6 +62,7 @@ The report's Docker/WSL and audit blockers are historical; current release gates
 
 ## Source authority and coverage limits
 
+- **Black Library roster imports:** the Telemon community card is versioned in `engines/roster/library_profiles.py`. Its seven options apply only to imports with distinctive labels and a matching current unit, faction, English name and Black Library source ID. The editor and critique use the same server-side card, not client-supplied statistics. Existing database profiles remain the default for legacy lists and the standalone simulator. A card is not an official rules update or a points source. After data refreshes, run `tests/test_roster_black_library.py` and the Black Library cases in `web/e2e/roster.spec.ts` against the staged assets. Do not promote if any selected component is missing or the profile identity cannot be verified.
 - **Official rules and numbers:** Games Workshop Core Rules, dated Faction Pack/field corrections and official MFM prices supply the authority for their verified fields. Wahapedia is a community structured mirror; BSData is a secondary comparison source. A price match does not validate the corresponding rule body.
 - **Chinese text:** official GW Chinese takes precedence where verified. Retained, identity-checked 黑图书馆 (Black Library community service) Chinese details are a separate community translation layer, not GW's publisher or an official full Codex. Unsupported fragments stay in English. Fan-translated rules PDFs and their affected retrieval/cache/provenance inputs were retired; excluded archives must not be re-ingested. See the [retirement acceptance](docs/superpowers/reports/2026-09-30-source-retirement-acceptance.md).
 - **Missing rule bodies:** the latest complete Space Marines/chapter Codex bodies are unavailable in the reviewed inputs. Source-only MFM entries may expose a price, but cannot manufacture a datasheet, abilities or legal-start date. Public Ork previews remain previews; **47 historical canonical names remain unproven**.
@@ -79,13 +80,13 @@ The report's Docker/WSL and audit blockers are historical; current release gates
 | 融合 | Reciprocal Rank Fusion (RRF)；FlashRank 重排**默认关闭**（实测中文重排差于 RRF） |
 | 结构库 | SQLite（datasheets/units/models/weapons/abilities/stratagems/detachments/enhancements/aliases/unit_zh_detail…） |
 | 阵营技能 | 自研 Effect DSL，28 阵营逐条编码 → 投影进库供模拟器 |
-| LLM | DeepSeek `deepseek-flash` (non-thinking mode) / 智谱 `glm-4-flash`（OpenAI 兼容，可切换） |
+| Web chat | Sub2API `gpt-6.3-astra` for classification, synthesis and formatting |
 | 后端 / 前端 | FastAPI（`web_api/`）+ Next.js（`web/`，四页签） |
 | 交互问答 | Streamlit（`app.py`，本地快速试） |
 
 ## Supported installation
 
-Use **CPython 3.11** on Windows/PowerShell or Linux. Existing Python 3.9 environments are historical and do not satisfy the current dependency set. Allow enough memory/disk for CPU inference and multi-GB model/source assets; 16 GB RAM is a useful local-development target. For native frontend work, use Node.js 22 as in [web/Dockerfile](web/Dockerfile); the locked Next.js 16.3.7 package declares a minimum of Node **20.9.0**. Docker Desktop/Compose is needed only for the container path.
+Use **CPython 3.11** on Windows/PowerShell or Linux. Existing Python 3.9 environments are historical and do not satisfy the current dependency set. Allow enough memory and disk space for CPU inference and multi-GB model and source assets. A useful local-development target is 16 GB RAM. For native frontend work, use Node.js 22 as in [web/Dockerfile](web/Dockerfile). The locked Next.js 16.4.5 package declares a minimum of Node **20.9.0**. Docker Desktop/Compose is needed only for the container path.
 
 From the repository root, create a **new** virtual environment with an installed 3.11 executable. The Windows example uses the known local installation; on another machine substitute its actual full CPython 3.11 path. Preserve an old environment separately before replacing it.
 
@@ -119,7 +120,9 @@ Copy the environment template only if `.env` does not already exist:
 if (-not (Test-Path -LiteralPath '.env')) { Copy-Item -LiteralPath '.env.example' -Destination '.env' }
 ```
 
-Configure `DEEPSEEK_API_KEY` through the environment or the local ignored `.env`; its template value is empty. Keep actual keys out of Git and shared output. Missing LLM configuration is reported as unavailable; it does not create a working AI answer. Review the template's local CORS, warmup and proxy settings. Native Uvicorn needs `--env-file .env` to load those settings; Compose reads `.env` for its declared substitutions. `NEXT_PUBLIC_API_BASE` is a browser-reachable **build-time** URL, normally `http://localhost:8000`, and requires a frontend rebuild if changed.
+Configure `SUB2API_BASE_URL` (the server-reachable gateway URL ending in `/v1`) and `SUB2API_API_KEY` only on the API server. Chat uses these settings exclusively, with no alternate provider. Keep actual keys out of Git and shared output. Missing configuration is reported as unavailable. Review the template's local CORS, warmup and proxy settings. Native Uvicorn needs `--env-file .env` to load those settings; Compose reads `.env` for its declared substitutions. `NEXT_PUBLIC_API_BASE` is a browser-reachable **build-time** URL, normally `http://localhost:8000`, and requires a frontend rebuild if changed.
+
+The optional `WEB_API_PROCEDURAL_PROTOTYPE=semantic` setting adds one classification request for short chat questions. It recognizes current-edition shooting or fighting questions about target selection, resolution order and complete target loss. In this app, an unqualified reference to the 11th edition Core Rules identifies the tabletop game. Conclusions require verified local passages. A failed or invalid classification returns control to ordinary chat. Missing evidence is disclosed. Leave the setting `off` to avoid the additional request. The older experimental value `1` is retained for offline comparisons only. See the [December integration report](docs/superpowers/reports/2026-12-13-integration.md) for the checks and their limits.
 
 ## Acquire assets before running or rebuilding
 
@@ -178,6 +181,8 @@ Back up the current assets and run the build in an isolated copy before active p
 & $projectPython -m wiki_engine lint
 & $projectPython ingest.py --rebuild
 ```
+
+**Index migration.** Eight historical Faction Pack PDFs are excluded by content hash, even if renamed. A changed file with a reserved name stops ingestion until its replacement has been reviewed. Both incremental ingestion and `scripts.refresh_blacklibrary_index` reject a store that still identifies one of those PDFs by source or hash. Run the full rebuild on a copy, compare the resulting source inventory and test both dense and keyword retrieval before replacing a live store. Preserve a backup of the original index pair. Review the [PDF policy](corpus_policy.py) and [source adoption decisions](docs/superpowers/reports/f3-f4-pdf-adoption.md) before approving a replacement.
 
 `db_compile build` imports into a temporary SQLite file and replaces the database after a successful import, then automatically runs **offline** `restore_authority_layers` from local inputs. That restoration reapplies reviewed corrections, official MFM, official Chinese names, DSL, aliases and community Chinese/weapon layers. It is not a transaction across the entire restoration pipeline: missing inputs, warnings or critical failure require review before use. Do not use `--no-restore` for a supported complete build. After Chinese/source/database changes, `ingest.py --rebuild` refreshes the Black Library retrieval chunks; ordinary incremental `ingest.py` does not refresh that layer.
 

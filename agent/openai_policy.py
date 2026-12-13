@@ -4,6 +4,23 @@ from __future__ import annotations
 import re
 from typing import Any
 
+ASTRA_MODEL = "gpt-6.3-astra"
+
+
+def completion_options(model: str, max_tokens: int, temperature: float) -> dict:
+    if model == ASTRA_MODEL:
+        return {"max_completion_tokens": max(512, max_tokens), "reasoning_effort": "low"}
+    options = {"max_tokens": max_tokens, "temperature": temperature}
+    if model == "deepseek-flash":
+        options["extra_body"] = {"thinking": {"type": "disabled"}}
+    return options
+
+
+def completion_text(response: Any, model: str) -> str:
+    if model == ASTRA_MODEL and getattr(response, "model", None) != model:
+        raise ValueError("Unexpected response model")
+    return response.choices[0].message.content
+
 
 def create_openai_client(api_key: str, base_url: str) -> Any:
     from httpx import Timeout

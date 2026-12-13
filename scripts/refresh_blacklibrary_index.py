@@ -16,6 +16,9 @@ from pathlib import Path
 import numpy as np
 from langchain_community.vectorstores import FAISS
 
+from corpus_manifest import blacklibrary_searchable
+from corpus_policy import check_incremental_sources
+
 
 # This staging decision is scoped to one reviewed source/canonical pair, not
 # to a book, a display name, all Legends records, or an MFM membership flag.
@@ -55,6 +58,7 @@ def validate_f3_candidate(selected, documents_by_uuid):
 
 
 def refresh(store, docs, embeddings):
+    docs = [doc for doc in docs if blacklibrary_searchable(doc.metadata)]
     if not docs or any(d.metadata.get("source") != "blacklibrary" for d in docs):
         raise ValueError("Expected non-empty Black Library documents")
     retained, reusable, stale = {}, {}, []
@@ -111,6 +115,7 @@ def main():
         model_name=str(args.model.resolve()), model_kwargs={"device": "cpu"},
         encode_kwargs={"normalize_embeddings": True, "batch_size": 8})
     store = FAISS.load_local(str(args.index), embeddings, allow_dangerous_deserialization=True)
+    check_incremental_sources(store.docstore._dict.values())
     docs = build_blacklibrary_docs(args.db)
     tag = classify_book("黑图书馆", load_manifest(Path("corpus_manifest.json")))
     for doc in docs:

@@ -1,4 +1,5 @@
 import type { Cite } from "@/lib/answer";
+import { citationPage } from "@/lib/answer-export";
 import { SlotBadge } from "../ui/SlotBadge";
 import { WaxSeal } from "../ui/WaxSeal";
 
@@ -21,7 +22,7 @@ export function CiteSeals({ cites }: CiteSealsProps) {
             {c.book}
             {c.section ? <> {c.section} ·</> : null}{" "}
             <span className="font-cond text-[12.5px] font-bold text-redfont">
-              {c.page != null && c.page > 0 ? `p.${c.page}` : c.term}
+              {citationPage(c) || c.term}
             </span>
           </div>
           {c.url && /^https?:\/\//i.test(c.url) ? <a

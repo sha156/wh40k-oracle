@@ -4,7 +4,7 @@ The 46 English catalogue changes comprise 26 revisions, 12 additions and eight r
 
 The comparison is against the catalogue baseline in the December 7 F3 item review. The December 1 observation, September reference files, printed effective dates and December 10 body retrievals have separate provenance. The scratch inventory records 139 distinct filenames and SHA-256 values. Eighty-nine files came from retained captures and 50 were obtained from the exact public asset URLs that the retained listings name. Twenty-eight changed listings have same-ID Chinese catalogue pairs. Seven older Chinese Faction Pack bodies also cover the withdrawn listings. A Chinese cover date or document version can differ from its English counterpart.
 
-[Decision register with PDF URLs and hashes](/D:/Project/f-scratch/f4/source-adoption-20261210/decision-packet.csv) · [Full per-listing evidence and one-based page diffs](/D:/Project/f-scratch/f4/source-adoption-20261210/listing-body-diffs.json) · [PDF inventory and copies](/D:/Project/f-scratch/f4/source-adoption-20261210/inventory.json) · [Public retrieval receipts](/D:/Project/f-scratch/f4/source-adoption-20261210/download-receipts.jsonl) · [December 7 F3 item review](/D:/Project/f-scratch/f3/20261207T092658Z/integrated/REVIEW.md)
+The [tracked policy](../../../scripts/f3_f4_adoption_policy.json) defines the staging decisions. For reproduction, set `WH40K_EVIDENCE_ROOT` to a local copy of the retained evidence tree. Its `f4/source-adoption-20261210/` directory contains `decision-packet.csv`, `listing-body-diffs.json`, `inventory.json` and `download-receipts.jsonl`. The December 7 review is under `f3/20261207T092658Z/integrated/REVIEW.md`.
 
 ## Custodes first
 
@@ -29,7 +29,7 @@ Both corrections are on p. 1 of the official EN and ZH v1.0 Printed Product Upda
 - **Auric Champions, Superior Creation.** The correction supports returning the model with three wounds and a once-per-battle-per-army limit. Current MFM ordinal 4 confirms 30 points. The same page lists **Inspirational Exemplar** at 10 points (ordinal 2) and **Shroud of the Hidden Blade** at 20 (ordinal 3). The copied F3 and F4-history databases store the older *Inspirational Exemplar* at `000008930003` and *Martial Philosopher* at `000008930004`. The current mirror assigns those IDs to *Superior Creation* and *Inspirational Exemplar*, respectively (lines 28 and 32). The current Exemplar body requires its own source even though the title and price carry forward. Both ID assignments would collide. The stored parent `000000863` still has the older *Assemblage of Might*. Keep the historical Lions of the Emperor *Superior Creation* `000009987002`, 25 points, separately. Its full-wounds version is at EN/ZH historical Pack p. 5, and the mirror's current *Lightning Descent* also reuses that ID. Stage the official correction and current price under the exact scoped title. A current canonical enhancement carrier requires an authorized parent and an identity rule that preserves all three historical meanings.
 - **Shield-Captain on Dawneagle Jetbike, `000001449`.** The bilingual correction adds *Leader* to Core Abilities. The current official MFM card's Leader section gives *Vertus Praetors* and *Gyrfalcon Jetbike Sodality*. In both copies, the stored 10e-linked Dawneagle has an empty Leader footer and no owned Leader row. Vertus `000001454` exists, Gyrfalcon `000004257` is absent, and there is no attachment table. Stage the Leader correction and attachment names as an evidence record. A current canonical carrier requires the authorized 11e Dawneagle and Gyrfalcon cards, confirmation of the current Vertus identity, and an approved representation for attachment edges. Earlier Pack p. 35 supplies historical ranged/profile amendments. The Gyrfalcon community model-name error at `Datasheets_models.csv:1641` remains excluded from the projection.
 
-[EN Printed Product Update](https://assets.warhammer-community.com/eng_14-10_wh40k_printed_product_updates_adeptus_custodes_updates-fmj4bdwwhh-0qshh8eauk.pdf) · [ZH Printed Product Update](https://assets.warhammer-community.com/chi_14-10_wh40k_printed_product_updates_adeptus_custodes_updates-1fv0izscjd-piibatycec.pdf) · [MFM Custodes](https://mfm.warhammer-community.com/en/adeptus-custodes) · [Copied carrier comparison](/D:/Project/f-scratch/f4/source-adoption-20261210/copy-carrier-comparison.json) · [Existing errata verification](/D:/Project/f-scratch/f4/printed-errata-20261210/verification.json)
+[EN Printed Product Update](https://assets.warhammer-community.com/eng_14-10_wh40k_printed_product_updates_adeptus_custodes_updates-fmj4bdwwhh-0qshh8eauk.pdf) · [ZH Printed Product Update](https://assets.warhammer-community.com/chi_14-10_wh40k_printed_product_updates_adeptus_custodes_updates-1fv0izscjd-piibatycec.pdf) · [MFM Custodes](https://mfm.warhammer-community.com/en/adeptus-custodes) · [Carrier and errata verification](f4-custodes-printed-errata.md)
 
 ### One preview staging candidate
 
@@ -37,7 +37,7 @@ Custodian Guard Sodality has a public English GW image with the profile, the two
 
 Telemon and Trajann are existing identities. Their preview images support their respective profiles, weapons, ability boxes and listed composition. Trajann's image shows Leader in Core Abilities and provides no attachment panel. The spread labels Aquilan Shield and Dread Host as Unique: Shield Host and covers their named rules, favoured ka’tah, enhancements and stratagems. These previews supply citations for those particular fields. A current-card overwrite would need the final revision and exact carrier mapping.
 
-[Official Guard, Telemon and Trajann previews](https://www.warhammer-community.com/en-gb/articles/2xxurx9j/first-look-adeptus-custodes-datasheets/) · [Official detachment preview](https://www.warhammer-community.com/en-gb/articles/joz5iubm/your-first-look-at-13-new-adeptus-custodes-detachments/) · [Guard receipt](/D:/Project/f-scratch/f4/source-adoption-20261210/guard-preview/custodian-guard-sodality-preview.json) · [Merged F4 source audit](f4-custodes-sources.md)
+[Official Guard, Telemon and Trajann previews](https://www.warhammer-community.com/en-gb/articles/2xxurx9j/first-look-adeptus-custodes-datasheets/) · [Official detachment preview](https://www.warhammer-community.com/en-gb/articles/joz5iubm/your-first-look-at-13-new-adeptus-custodes-detachments/) · [Guard preview verifier](../../../scripts/stage_f4_custodian_guard_preview.py) · [Merged F4 source audit](f4-custodes-sources.md)
 
 ## Decision register
 
@@ -108,14 +108,14 @@ The local Git baseline was `b3915e8f7`, confirmed against the remote branch. The
 The targeted preview, source-audit and lifecycle suites passed **26 tests**. The new verifier reads five exact copies in the supplied scratch directory and exclusively creates a new receipt there. It verifies drift rejection for every input, refusal to replace an existing receipt and byte-identical replay. From the checkout root, with copies of `guard.jpg`, `article-2.html`, `adeptus-custodes.html` and `Datasheets.csv` from Slice A and `mfm_points.json` from the installed-baseline copy:
 
 ```powershell
-$Py = 'D:/Project/py/RAG/.venv/Scripts/python.exe'
-$env:F4_CUSTODIAN_GUARD_STAGE = 'D:/Project/f-scratch/f4/source-adoption-20261210/guard-preview'
+$Py = (Resolve-Path '.venv/Scripts/python.exe' -ErrorAction Stop).Path
+$env:F4_CUSTODIAN_GUARD_STAGE = Join-Path $env:WH40K_EVIDENCE_ROOT 'f4/source-adoption-20261210/guard-preview'
 & $Py -B -m pytest -q -p no:cacheprovider tests/integration/f4_custodian_guard_preview.py tests/test_f4_custodes_sources.py tests/test_custodes_lifecycle.py
 ```
 
 Invoke `scripts/stage_f4_custodian_guard_preview.py --stage` with a fresh input directory to produce another receipt. The existing F3 rehearsal showed the 3,403-entry candidate FAISS index with 1,127 Black Library documents and the copied wiki handoffs. Those receipts remain the integration baseline. A later adoption can regenerate only affected scoped wiki pages with their source labels, compare the diff on copies, and verify that historical material stays out of current retrieval. The scratch work in this slice did not require a new wiki build, FAISS rebuild, live benchmark or scheduler run.
 
-[Packet verification](/D:/Project/f-scratch/f4/source-adoption-20261210/verification.json) · [Focused JUnit](/D:/Project/f-scratch/f4/source-adoption-20261210/focused.xml) · [F3 copied wiki replay](/D:/Project/f-scratch/f3/wiki-handoff-replay-t3-c5ba9dbd/clean-replay.log) · [F3 copied index check](/D:/Project/f-scratch/f3/20261207T092658Z/integrated/vector-refresh-verification.txt) · [F4 history acceptance](/D:/f4i-a5fa6fe2-20261210/REPORT.md)
+The local packet contains `verification.json` and `focused.xml`. See the [F3 wiki handoff](../../operations/f3-wiki-handoff.md) and [December integration report](2026-12-13-integration.md) for subsequent checks.
 
 ## Approved staging on copies
 
@@ -141,12 +141,12 @@ Aquila's F3 identity binds to the frozen DB copy. MFM primary ordinals 20–21 g
 Run from the checkout root. `dry-run` verifies and calculates the prospective manifest. `stage` requires a fresh scratch destination and publishes it after successful verification. A failed stage leaves the destination absent. The query command consumes an explicitly selected bundle.
 
 ```powershell
-$Py = 'D:/Project/py/RAG/.venv/Scripts/python.exe'
-$Packet = 'D:/Project/f-scratch/f4/source-adoption-20261210'
+$Py = (Resolve-Path '.venv/Scripts/python.exe' -ErrorAction Stop).Path
+$Packet = Join-Path $env:WH40K_EVIDENCE_ROOT 'f4/source-adoption-20261210'
 $Inputs = @(
     '--evidence', $Packet,
-    '--agents-mfm', 'D:/Project/f-scratch/f3/answer-quality-20261210/mfm-nov29/imperial-agents.html',
-    '--errata-receipt', 'D:/Project/f-scratch/f4/printed-errata-20261210/stage/custodes-printed-errata.json'
+    '--agents-mfm', (Join-Path $env:WH40K_EVIDENCE_ROOT 'f3/answer-quality-20261210/mfm-nov29/imperial-agents.html'),
+    '--errata-receipt', (Join-Path $env:WH40K_EVIDENCE_ROOT 'f4/printed-errata-20261210/stage/custodes-printed-errata.json')
 )
 & $Py -B -m scripts.stage_f3_f4_source_adoption dry-run @Inputs
 & $Py -B -m scripts.stage_f3_f4_source_adoption stage @Inputs --output "$Packet/replay"
@@ -158,4 +158,4 @@ One proposed integration is to feed the verified bundle selector into the existi
 
 The original run passed 90 focused tests and verified seven command-line queries. The final 20-test source-staging run rechecked the original inputs and archive hashes, the query scopes and the drift failures. The checkout policy uses LF line endings. The replay matches the saved manifest apart from the policy file hash, with identical policy content after line-ending normalization and identical corpus bytes.
 
-[Staged per-listing manifest](/D:/Project/f-scratch/f4/source-adoption-20261210/approved-stage-v1/adoption-manifest.json) · [Stage receipt](/D:/Project/f-scratch/f4/source-adoption-20261210/approved-stage-v1-receipt.json) · [Query and frozen-copy verification](/D:/Project/f-scratch/f4/source-adoption-20261210/approved-stage-v1-query-verification.json) · [Original focused JUnit](/D:/Project/f-scratch/f4/source-adoption-20261210/approved-stage-v1-focused.xml) · [Final source-staging JUnit](/D:/Project/f-scratch/f4/source-adoption-20261210/approved-stage-v1-resume-final-focused.xml)
+The retained packet includes `approved-stage-v1/adoption-manifest.json`, `approved-stage-v1-receipt.json`, `approved-stage-v1-query-verification.json`, `approved-stage-v1-focused.xml` and `approved-stage-v1-resume-final-focused.xml`.

@@ -104,6 +104,23 @@ def _verified_f6_additions(conn: sqlite3.Connection) -> int:
     return 3
 
 
+def _enginseer_corrected(conn: sqlite3.Connection) -> bool:
+    """The retained F6 DB has two copies of 598; reimport replaces just AM with 214."""
+    records = json.loads((REPO_ROOT / "db_sources/blacklibrary/details.json").read_bytes())
+    expected = {str(row["id"]): row["detail"]["能力"] for row in records if row["id"] in (214, 598)}
+    assert {key: [item["id"] for item in items] for key, items in expected.items()} == {
+        "214": [825, 827, 828], "598": [2688, 2689, 2690, 2691]}
+    rows = conn.execute(
+        "SELECT i.canonical_id,i.source_id,d.abilities_json FROM blacklibrary_detail_identity i "
+        "JOIN unit_zh_detail d USING(canonical_id) WHERE i.canonical_id IN ('000001396','000000840') "
+        "OR i.source_id IN ('214','598') ORDER BY i.canonical_id").fetchall()
+    assert [(uid, sid) for uid, sid, _ in rows] in (
+        [("000000840", "598"), ("000001396", "598")],
+        [("000000840", "598"), ("000001396", "214")])
+    assert all(json.loads(raw) == expected[sid] for _, sid, raw in rows)
+    return rows[1][1] == "214"
+
+
 def _spans(raw_html: str):
     return _ability(None, "x", raw_html).rich
 
@@ -195,6 +212,7 @@ def test_whole_library_spans_lose_no_text_and_have_no_hollow_keywords() -> None:
     conn = sqlite3.connect(str(DB_PATH))
     try:
         additions = _verified_f6_additions(conn)
+        corrected = _enginseer_corrected(conn)
         zh_items = []
         for (aj,) in conn.execute("SELECT abilities_json FROM unit_zh_detail"):
             try:
@@ -206,7 +224,7 @@ def test_whole_library_spans_lose_no_text_and_have_no_hollow_keywords() -> None:
     finally:
         conn.close()
 
-    assert len(zh_items) == EXPECTED_ZH_ITEMS + additions
+    assert len(zh_items) == EXPECTED_ZH_ITEMS + additions - int(corrected)
     assert len(en_rows) == EXPECTED_EN_ROWS
 
     zh_kw = en_kw = 0
@@ -227,10 +245,10 @@ def test_whole_library_spans_lose_no_text_and_have_no_hollow_keywords() -> None:
 
     expected_zh_kw = EXPECTED_ZH_KW_SPANS + (1 if additions else 0)
     assert (zh_kw, en_kw) == (expected_zh_kw, EXPECTED_EN_KW_SPANS)
-    _assert_cards_cover_canonical_ability_rows(has_f6=bool(additions))
+    _assert_cards_cover_canonical_ability_rows(has_f6=bool(additions), corrected=corrected)
 
 
-def _assert_cards_cover_canonical_ability_rows(*, has_f6: bool) -> None:
+def _assert_cards_cover_canonical_ability_rows(*, has_f6: bool, corrected: bool) -> None:
     from contextlib import closing
 
     from db_compile.blacklibrary import load_zh_detail
@@ -261,7 +279,9 @@ def _assert_cards_cover_canonical_ability_rows(*, has_f6: bool) -> None:
                 ), (unit_id, name, ability.name)
             checked.add(unit_id)
     assert ("000000148" in checked) == has_f6
-    assert len(checked - {"000000148"}) == 1107  # F9 units with both ability sources
+    assert ("000001396" in checked) == corrected
+    assert "000000840" in checked
+    assert len(checked - {"000000148", "000001396"}) == 1106
 
 
 @needs_assets

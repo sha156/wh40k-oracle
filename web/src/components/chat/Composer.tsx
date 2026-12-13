@@ -7,8 +7,9 @@ import styles from "./Chat.module.css";
 interface ComposerProps {
   followups: string[];
   placeholder?: string;
-  onSubmit?: (question: string) => void;
+  onSubmit: (question: string, onStarted?: () => void) => void;
   onStop?: () => void;
+  startFailed: boolean;
   disabled?: boolean;
   streaming?: boolean;
 }
@@ -18,6 +19,7 @@ export function Composer({
   placeholder = "问规则、查点数，或直接描述你的问题……",
   onSubmit,
   onStop,
+  startFailed,
   disabled = false,
   streaming = false,
 }: ComposerProps) {
@@ -28,19 +30,21 @@ export function Composer({
   const send = () => {
     const question = value.trim();
     if (!question || disabled || streaming) return;
-    onSubmit?.(question);
-    setValue("");
-    if (inputRef.current) inputRef.current.style.height = "auto";
+    onSubmit(question, () => {
+      setValue("");
+      if (inputRef.current) inputRef.current.style.height = "auto";
+    });
   };
 
   return (
     <div className={styles.composerWrap}>
+      {startFailed ? <p className={styles.error} role="alert">消息未发送。请重试，若仍无法发送，请更新浏览器或换用其他浏览器。</p> : null}
       {followups.length > 0 ? <div className={styles.followups} aria-label="建议追问">
         {followups.map((question, index) => <button
           key={`${question}-${index}`}
           type="button"
           disabled={disabled || streaming}
-          onClick={() => onSubmit?.(question)}
+          onClick={() => onSubmit(question)}
         >{question}</button>)}
       </div> : null}
       <form className={styles.composer} onSubmit={(event) => { event.preventDefault(); send(); }}>
@@ -70,7 +74,6 @@ export function Composer({
           placeholder={placeholder}
         />
         <div className={styles.composerFooter}>
-          <span className={styles.modelBadge}><span className={styles.modelDot} />DeepSeek Flash</span>
           <span className={styles.composerHint}>Enter 发送 · Shift + Enter 换行</span>
           {streaming ? <button className={styles.send} type="button" aria-label="停止回答" title="停止回答" onClick={onStop}>
             <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="2" width="12" height="12" rx="2" /></svg>

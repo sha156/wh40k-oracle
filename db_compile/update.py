@@ -434,10 +434,10 @@ def stage_aliases_blackforum(cfg: UpdateConfig) -> StageResult:
 
 
 @_writes_db
-def stage_aliases_community(cfg: UpdateConfig) -> StageResult:
+def stage_aliases_community(cfg: UpdateConfig, *, mapping=None) -> StageResult:
     """人工策划的社区俗名层（激素虫=刀虫、阿巴顿=大掠夺者阿巴顿），build 清库后重灌。"""
     from db_compile.community_aliases import populate_community_aliases
-    rep = populate_community_aliases(cfg.db)
+    rep = populate_community_aliases(cfg.db, mapping=mapping)
     return StageResult(
         "aliases_community", True,
         f"社区俗名 {rep['total']} 条，匹配 {rep['matched']}，未匹配 {rep['unmatched']}",
@@ -679,8 +679,13 @@ def restore_authority_layers(cfg: UpdateConfig) -> UpdateReport:
     The legacy Faction Pack stages and reviewed source reconciliation commit
     together. Downstream projections run after that transaction finishes.
     """
+    return _restore_layers(cfg, community=stage_aliases_community, history=stage_f4_custodes_history)
+
+
+def _restore_layers(cfg, *, community, history):
+    selected = {stage_aliases_community: community, stage_f4_custodes_history: history}
     critical_stages = {fn for _, fn, critical in _PIPELINE if critical}
-    stages = [(title, fn, fn in critical_stages) for title, fn in _RESTORE_STAGES]
+    stages = [(title, selected.get(fn, fn), fn in critical_stages) for title, fn in _RESTORE_STAGES]
     report = _run_stages(replace(cfg, offline=True), stages, restoring=True)
     if report.ok:
         print("\n" + _L1_SYNC_HINT, flush=True)

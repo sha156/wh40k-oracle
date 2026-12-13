@@ -243,8 +243,9 @@ def _load_zh_composition(conn: sqlite3.Connection, unit_id: str,
     shown above it. Multiple tiers or conditional contexts cannot be safely
     paired from this prose, so they use the canonical composition.
     """
+    from db_compile.blacklibrary_identity import detail_identity_allowed
     from db_compile.source_reconcile import requires_current_english
-    if requires_current_english(conn, unit_id):
+    if not detail_identity_allowed(conn, unit_id) or requires_current_english(conn, unit_id):
         return []
     try:
         r = conn.execute(

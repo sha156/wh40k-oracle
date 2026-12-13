@@ -18,7 +18,8 @@ import re
 from typing import Any, Dict, List, Optional
 
 from agent.loop import DEFAULT_INTENT, INTENTS
-from agent.openai_policy import create_openai_client, rejects_response_format
+from agent.openai_policy import (completion_options, completion_text, create_openai_client,
+                                 rejects_response_format)
 
 # provider 展示名 → (base_url, model)。与 app.get_llm 保持一致。
 _PROVIDERS: Dict[str, Any] = {
@@ -785,14 +786,9 @@ class OpenAICompatLLMClient:
         kwargs: Dict[str, Any] = dict(
             model=self.model,
             messages=messages,
-            temperature=temperature,
-            max_tokens=max_tokens,
             stream=False,
+            **completion_options(self.model, max_tokens, temperature),
         )
-        if self.model == "deepseek-flash":
-            # V4 defaults to thinking. Preserve the old chat mode: classification
-            # has an eight-token budget, too small for hidden reasoning first.
-            kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
         if want_json:
             try:
                 resp = self.client.chat.completions.create(
@@ -806,4 +802,4 @@ class OpenAICompatLLMClient:
                 resp = self.client.chat.completions.create(**kwargs)
         else:
             resp = self.client.chat.completions.create(**kwargs)
-        return resp.choices[0].message.content
+        return completion_text(resp, self.model)

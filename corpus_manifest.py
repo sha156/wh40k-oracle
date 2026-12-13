@@ -25,6 +25,21 @@ _BUILTIN_DEFAULTS = {"edition": "10", "layer": "codex-base"}
 SOURCE_METADATA_FIELDS = ("status", "scope", "effective_date")
 
 
+def blacklibrary_searchable(metadata: dict) -> bool:
+    """Exclude undated history and unreviewed Enginseer overlays, including old indexes."""
+    if metadata.get("source") != "blacklibrary":
+        return True
+    identity = metadata.get("canonical_id")
+    source = str(metadata.get("source_id", ""))
+    if identity == "000000148" and source == "2904":
+        return False
+    if identity in ("000001396", "000000840") or source in ("214", "598"):
+        return (metadata.get("ability_policy") == "english_only"
+                and (identity, source, metadata.get("faction_id"), metadata.get("source_faction_zh")) in (
+                    ("000001396", "214", "AM", "星界军"), ("000000840", "598", "AdM", "机械修会")))
+    return bool(identity) or metadata.get("unit") not in ("工造修士", "技术技师机械教士", "技术祭司机械教士")
+
+
 def _source_metadata(entry: dict) -> dict:
     """Validate optional retrieval declarations without certifying rule bodies.
 

@@ -17,6 +17,8 @@ from typing import Dict, List, Optional, Tuple
 
 import requests
 
+from db_compile.blacklibrary_identity import detail_identity_allowed, is_enginseer
+
 LIST_API = "https://blackforum.czmakj.com/app/manager/forum/unit/list"
 DETAIL_API = "https://blackforum.czmakj.com/app/unit/detail"
 GAME_ID_40K = 2
@@ -222,7 +224,7 @@ def populate_zh_details(db_path, details: List[dict]) -> Dict[str, int]:
             bound = source_bound_detail_ids(conn, record)
             if bound is not None:
                 return bound
-            return scoped_detail_ids(record, candidates or [], factions)
+            return scoped_detail_ids(record, candidates or [], factions, conn=conn)
         # 黑图侧同一中文名出现多次 → 这个中文名不具备唯一指向，退出中文名桥
         zh_dupes = set()
         seen_zh = set()
@@ -400,6 +402,7 @@ def build_blacklibrary_docs(db_path):
         profiles = profile_translation_revisions(conn)
         archived_ids = Lifecycle(conn).archived_unit_ids(conn)
         rows = [row for row in rows if row[0] not in archived_ids
+                and detail_identity_allowed(conn, row[0])
                 and not requires_current_english(conn, row[0])]
         identities = {}
         if rows:
@@ -465,6 +468,8 @@ def build_blacklibrary_docs(db_path):
 
         metadata = {"source": "blacklibrary", "book": "黑图书馆",
                     "unit": name_zh, "page": 0, **identities[cid]}
+        if is_enginseer(cid) and projected.get(cid) == []:
+            metadata["ability_policy"] = "english_only"
         if omitted:
             metadata["omitted_profile_sections"] = sorted(omitted)
         docs.append(Document(page_content="\n".join(lines).strip(), metadata=metadata))
@@ -481,7 +486,7 @@ def load_zh_detail(db_path, canonical_id: str) -> Optional[dict]:
                 "FROM unit_zh_detail WHERE canonical_id = ?", (canonical_id,)).fetchone()
         except sqlite3.OperationalError:
             return None
-        if not row:
+        if not row or not detail_identity_allowed(conn, canonical_id):
             return None
         from db_compile.source_reconcile import profile_translation_revisions, requires_current_english
         omitted = profile_translation_revisions(conn, canonical_id).get(canonical_id, ())

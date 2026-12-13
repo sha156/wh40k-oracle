@@ -74,7 +74,7 @@ from langchain_community.vectorstores import FAISS
 from langchain_experimental.text_splitter import SemanticChunker
 from langchain_core.documents import Document
 from corpus_manifest import classify_book, classify_book_with_origin, load_manifest
-from corpus_policy import is_excluded_source, require_active_source
+from corpus_policy import active_pdf_digest, check_incremental_sources, is_excluded_source, require_active_source
 from hf_embeddings_compat import build_huggingface_embeddings
 from md_chunker import load_refined_book
 
@@ -331,18 +331,25 @@ def main():
     print("⚔️  战锤40K 规则书知识库构建器")
     print("=" * 60)
 
+    pdf_files = {}
+    for path in sorted(data_dir.glob("*.pdf")):
+        if is_excluded_source(path):
+            continue
+        digest = active_pdf_digest(path)
+        if digest is None:
+            print(f"仅保留历史存档，跳过索引：{path.name}")
+        else:
+            pdf_files[path] = digest
+    if not pdf_files:
+        print(f"❌ 在 {data_dir} 目录下未找到可入库的 PDF 文件")
+        sys.exit(1)
+
     # ── 清空重建 ──
     if args.rebuild and VECTOR_STORE_PATH.exists():
         print("🗑️  清空旧索引...")
         shutil.rmtree(VECTOR_STORE_PATH)
 
     VECTOR_STORE_PATH.mkdir(parents=True, exist_ok=True)
-
-    # ── 扫描 PDF ──
-    pdf_files = sorted(p for p in data_dir.glob("*.pdf") if not is_excluded_source(p))
-    if not pdf_files:
-        print(f"❌ 在 {data_dir} 目录下未找到任何 PDF 文件")
-        sys.exit(1)
 
     print(f"\n📚 发现 {len(pdf_files)} 个 PDF 文件")
 
@@ -354,7 +361,7 @@ def main():
     processed_by_key = {_source_key(k): v for k, v in processed_log.items()}
     to_process = []
     for pdf in pdf_files:
-        mtime = "{}|{}".format(os.path.getmtime(pdf), refined_fingerprint(pdf))
+        mtime = f"{pdf_files[pdf]}|{refined_fingerprint(pdf)}"
         if processed_by_key.get(_source_key(pdf)) == mtime:
             print(f"  ⏭️  跳过（已处理）: {pdf.name}")
         else:
@@ -406,8 +413,11 @@ def main():
                 tqdm.write(f"  ✂️  分块完成: {len(chunks)} chunks  ({time.time()-t0:.1f}s)")
 
             tag, origin = classify_book_with_origin(base_meta["book"], manifest)
+            if active_pdf_digest(pdf_path) != pdf_files[pdf_path]:
+                raise ValueError(f"PDF changed during ingest: {pdf_path.name}")
             for c in chunks:
                 c.metadata.update(tag)
+                c.metadata["raw_pdf_sha256"] = pdf_files[pdf_path]
             key = "{}版/{}".format(tag["edition"], tag["layer"])
             layer_stats[key] = layer_stats.get(key, 0) + len(chunks)
             if origin == "defaults":
@@ -419,8 +429,7 @@ def main():
                 tqdm.write(f"  🏷️  {base_meta['book']} → {key}")
 
             all_new_chunks.extend(chunks)
-            processed_log[str(pdf_path)] = "{}|{}".format(
-                os.path.getmtime(pdf_path), refined_fingerprint(pdf_path))
+            processed_log[str(pdf_path)] = f"{pdf_files[pdf_path]}|{refined_fingerprint(pdf_path)}"
 
         except Exception as e:
             tqdm.write(f"  ❌ {pdf_path.name} 处理失败: {e}")
@@ -431,8 +440,9 @@ def main():
     if args.rebuild and not args.no_blacklibrary:
         try:
             from agent.tools import DB_PATH as _DB
+            from corpus_manifest import blacklibrary_searchable
             from db_compile.blacklibrary import build_blacklibrary_docs
-            hb_docs = build_blacklibrary_docs(_DB)
+            hb_docs = [doc for doc in build_blacklibrary_docs(_DB) if blacklibrary_searchable(doc.metadata)]
             if hb_docs:
                 hb_tag = classify_book("黑图书馆", manifest)
                 hb_key = "{}版/{}".format(hb_tag["edition"], hb_tag["layer"])
@@ -476,6 +486,7 @@ def main():
             embeddings,
             allow_dangerous_deserialization=True,
         )
+        check_incremental_sources(existing_store.docstore._dict.values())
         # ── 增量去重（H3）：先按 source 删除本次重新处理文件的旧 chunk 再合并，
         #    只删「本次已成功产出新 chunk」的来源，处理失败的文件保留旧数据 ──
         new_sources = {c.metadata.get("source") for c in all_new_chunks}

@@ -93,6 +93,9 @@ _COVERAGE = "dccb87c58c652d1fbbfabf3b168413ffae1423ee14062260fe5544403835e115"
 _TABLES = "21b983132abc7bf75dd766f7c5fa1ea76ea1ed680fb7cb0ec3119cb073ebcda5"
 _PRICES = "4cd54237de6a6833fd47bd37878eb8b3bf570406296eee4c5cbbd367784cf499"
 _ALIASES = "e684aee4dbd232f1c3095372e267b788814fd1ddde185a8f038a71789962a24d"
+_COMMUNITY_V1 = "82dbc7d6d52d66ed6964a6d78261592b75f13ffd55a15b1db6f06fc8dff971cf"
+_LEGACY_AM = "aeb466f486f34a23357acc5feedcf7991a29bbcc48a161aaa4ecb119af737275"
+_CORRECTED_AM = "0f36ba4285d078ff178c8e2a4ae7f765abe8f96df5b6f4a82e1c4ef88809080d"
 _WARM = "de7a738b7f62b50ba6bef29b9435f340efdd764fe307810f7c1767bfadf8f744"
 
 
@@ -154,9 +157,68 @@ def _check_release(cfg, plan):
         raise ValueError("F5 reviewed input binding drift")
 
 
+def _community_v1():
+    """Recover the reviewed input, allowing only the known post-v1 addition."""
+    from db_compile.community_aliases import NICKNAMES
+
+    mapping = NICKNAMES.copy()
+    if mapping.pop("卡恩", None) != "Khârn The Betrayer" or authority._sha(mapping) != _COMMUNITY_V1:
+        raise ValueError("F5 community alias input drift")
+    return mapping
+
+
+def _am_overlay(conn, expected):
+    rows = [conn.execute(f"SELECT * FROM {table} WHERE canonical_id='000001396'").fetchall()
+            for table in ("blacklibrary_detail_identity", "unit_zh_detail")]
+    if any(len(matches) != 1 for matches in rows) or authority._sha(rows) != expected:
+        raise ValueError("F5 Enginseer detail or identity drift")
+    return rows
+
+
+def _retain_v1_overlay(conn, predecessor):
+    """Replay the archived input only. Consumers quarantine this obsolete AM overlay."""
+    from db_compile.blacklibrary_identity import detail_identity_allowed
+
+    _am_overlay(conn, _CORRECTED_AM)
+    identity, detail = authority._read(predecessor, lambda prior: _am_overlay(prior, _LEGACY_AM))
+    conn.execute("INSERT OR REPLACE INTO blacklibrary_detail_identity VALUES (?,?,?,?,?,?)", identity[0])
+    conn.execute("INSERT OR REPLACE INTO unit_zh_detail VALUES (?,?,?,?,?,?,?,?,?)", detail[0])
+    _am_overlay(conn, _LEGACY_AM)
+    if detail_identity_allowed(conn, "000001396"):
+        raise ValueError("F5 historical AM overlay is visible")
+
+
+def _restore_v1(cfg, plan):
+    """Select historical policies after authority input validation, before restoration."""
+    from db_compile import f4_custodes_history, update
+
+    if (plan["release_profile"]["name"] != _PROFILE or not cfg.offline
+            or cfg.fetch_mfm or cfg.check_downloads):
+        raise ValueError("F5 v1 requires the reviewed offline profile")
+    mapping = _community_v1()
+
+    def community(private):
+        result = update.stage_aliases_community(private, mapping=mapping)
+        if result.detail["matched"] != len(mapping):
+            raise ValueError("F5 community alias resolution drift")
+        return result
+
+    def history(private):
+        count = f4_custodes_history.apply_history(private.db, validate_only=True)
+        if count != 9:
+            raise ValueError("F5 Custodes history identity drift")
+        return update.StageResult("f4_custodes_history", True, "F5 v1: validated F4 identities only",
+                                  detail={"validated": count, "decisions": 0})
+
+    return update._restore_layers(cfg, community=community, history=history)
+
+
 def _verify_projection(conn, plan):
     from db_compile import retained_metadata as rm, source_coverage
     _require_cold_null(conn)
+    if conn.execute("SELECT 1 FROM entity_lifecycle LIMIT 1").fetchone() is not None:
+        raise ValueError("F5 v1 lifecycle drift")
+    _am_overlay(conn, _LEGACY_AM)
     evidence = normalize_exhibition_price(conn, **_sources(plan))
     prices = conn.execute("SELECT id,points_json FROM units WHERE id IN (?,?,?,?,?) ORDER BY id",
                           _HISTORICAL_LEGENDS).fetchall()

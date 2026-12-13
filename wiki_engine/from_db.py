@@ -27,6 +27,7 @@ from itertools import groupby
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from db_compile.blacklibrary_identity import detail_identity_allowed, is_enginseer
 from db_compile.point_tiers import WARGEAR_OPTIONS, model_count
 from wiki_engine._io import (atomic_write_text, load_gen_hashes,
                              save_gen_hashes, text_sha256)
@@ -238,7 +239,7 @@ def _fetch_unit(conn, uid):
     zd = conn.execute(
         "SELECT stats_json,abilities_json,weapons_json "
         "FROM unit_zh_detail WHERE canonical_id=?", (uid,)).fetchone()
-    return u, models, weapons, abils, zd
+    return u, models, weapons, abils, zd if detail_identity_allowed(conn, uid) else None
 
 
 def load_keyword_zh(conn) -> Dict[str, str]:
@@ -358,7 +359,7 @@ def render_unit(conn, uid: str, faction_zh: str,
         for ab in zabils:
             prefix, text = _flatten_zh_ability(ab)
             if ab.get("source") == "official-db":
-                prefix = "【官方英文】：" + prefix
+                prefix = "【{}】：".format(ab.get("source_label", "官方英文")) + prefix
             # 技能正文是黑图译文，里面的词条用旧译名——归一成官方译名，
             # 否则同一页上武器表写「针对载具4+」、技能正文写「反载具4+」，读者会当成 bug
             text = official_terms(text)
@@ -390,6 +391,13 @@ def render_unit(conn, uid: str, faction_zh: str,
                  if isinstance(it.get("cost"), int) and not is_historical}
     from db_compile.source_reconcile import unit_sources
     reviewed_sources = unit_sources(conn, uid)
+    default_source = "官方结构库 db/wh40k.sqlite（Wahapedia 11版镜像 + MFM 官方点数）"
+    if is_enginseer(uid) and not reviewed_sources:
+        from db_compile.tool_provenance import body_sources
+        default_source = "结构库 db/wh40k.sqlite（英文技能：abilities；MFM 仅用于点数）"
+        for source in body_sources(conn, uid):
+            if source.get("scope") == "datasheet_base" and source.get("url"):
+                default_source += " · " + source["url"]
     if u["version"] and "official-preview" in u["version"]:
         L.insert(0, "Official preview datasheet: rules version " + u["version"] + ". Points use the current MFM; later codex wording has not been verified.\n")
     from db_compile.coverage_notes import coverage_note
@@ -406,7 +414,7 @@ def render_unit(conn, uid: str, faction_zh: str,
         }.items() if v},
         sources=([{"book": s.get("title") or s["url"], "pages": [s["page"]]}
                   for s in reviewed_sources] or
-                 [{"book": "官方结构库 db/wh40k.sqlite（Wahapedia 11版镜像 + MFM 官方点数）"}]),
+                 [{"book": default_source}]),
         updated=str((pj.get("mfm") or {}).get("checked_at") or fetched or "2026-07-23")[:10],
     )
     fm.generate_tags()

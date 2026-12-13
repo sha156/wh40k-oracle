@@ -18,6 +18,7 @@ from engines.roster.compose_rules import (MAX_ENHANCEMENTS, RULE_OF_THREE,
 from engines.roster.contracts import (ERROR, WARN, Roster, ValidationIssue,
                                       ValidationReport)
 from engines.roster.points import recompute, total_points
+from engines.roster.official import catalogue
 
 
 def _valid_enhancement_names(db_path, detachment_id: Optional[str],
@@ -104,8 +105,8 @@ def validate(db_path, roster: Roster) -> ValidationReport:
     issues = _faction_issues(db_path, priced)
     issues.extend(coverage_issues)
     limit = size_limit(priced.size)
-    enh_points, enh_point_issues = _enhancement_points(db_path, priced)
-    total = total_points(priced) + enh_points
+    costs, enh_point_issues = _enhancement_points(db_path, priced)
+    total = total_points(priced) + sum(costs.values())
     issues.extend(enh_point_issues)
     # 一次性取全部单位关键词（避免按单位 N+1 连库）；不在返回里的 id = 单位不在库
     kw_map = unit_keywords_bulk(db_path, [u.canonical_id for u in priced.units])
@@ -197,11 +198,17 @@ def validate(db_path, roster: Roster) -> ValidationReport:
                 surfaced_only=True))
 
     # ⑤ 强化：≤3 个、仅 CHARACTER 非 EPIC HERO、全军唯一、属于本 detachment
-    _validate_enhancements(db_path, priced, kw_map, unchecked_ids, issues)
+    _validate_enhancements(db_path, priced, kw_map, unchecked_ids, issues, costs)
 
     legal = not any(i.severity == ERROR for i in issues)
     return ValidationReport(total_points=total, limit=limit, legal=legal,
-                            issues=tuple(issues))
+                            issues=tuple(issues), unit_points=_unit_points(priced, costs))
+
+
+def _unit_points(priced, costs):
+    return tuple(unit.points + costs.get(index, 0)
+                 if unit.points is not None and (not unit.enhancement or index in costs) else None
+                 for index, unit in enumerate(priced.units))
 
 
 def _coverage_issues(db_path, roster):
@@ -226,45 +233,62 @@ def _coverage_issues(db_path, roster):
 
 
 def _enhancement_points(db_path, roster: Roster):
-    """强化点数合计 + 无法定价告警（cost NULL 的 131 条与错分队/无分队数据一律
-    surfaced，不静默计 0——诚实降级红线）。"""
-    enhanced = [u for u in roster.units if u.enhancement]
-    if not enhanced:
-        return 0, []
+    """Return database prices by roster position, including repeated units."""
+    enhanced = [(index, unit) for index, unit in enumerate(roster.units) if unit.enhancement]
+    if not enhanced and not roster.formation:
+        return {}, []
     catalog = {}
     archived = set()
-    if roster.detachment_id:
+    if roster.formation:
+        with closing(sqlite3.connect(str(db_path))) as conn:
+            official = catalogue(conn, roster.faction_id)
+            if roster.detachment_id or not official:
+                return {}, [ValidationIssue("formation_invalid", ERROR, "分队选择冲突或缺少对应阵营的官方分队表。")]
+            try:
+                options = official.check(roster.formation)
+            except ValueError as error:
+                return {}, [ValidationIssue("formation_invalid", ERROR, str(error))]
+            catalog = {name: option["cost"] for name, option in options.items()}
+    elif roster.detachment_id:
         from db_compile.enhancements import list_for_detachment
         catalog = {e["name"]: e["cost"]
                    for e in list_for_detachment(db_path, roster.detachment_id, faction_id=roster.faction_id)}
         archived = {e["name"] for e in list_for_detachment(
             db_path, roster.detachment_id, include_removed=True, faction_id=roster.faction_id
         ) if e.get("lifecycle")}
-    total = 0
+    costs = {}
     issues: List[ValidationIssue] = []
     with closing(sqlite3.connect(str(db_path))) as conn:
         policy = Lifecycle(conn)
-        for u in enhanced:
+        for index, u in enhanced:
             if u.enhancement not in catalog and u.enhancement in archived:
                 issues.append(ValidationIssue(
                     "enh_retired", ERROR, f"强化「{u.enhancement}」已归档"))
                 continue
             if policy.unit_decision(conn, u.canonical_id):
                 continue
+            if roster.formation and not conn.execute(
+                    "SELECT 1 FROM units WHERE id=? AND faction_id=?", (u.canonical_id, roster.faction_id)).fetchone():
+                issues.append(ValidationIssue("enh_wrong_faction", ERROR, f"{u.name_en} 不属于已选分队的阵营，强化未计分。"))
+                continue
             cost = catalog.get(u.enhancement)
             if cost is not None:
-                total += cost
+                costs[index] = cost
+                continue
+            if roster.formation:
+                issues.append(ValidationIssue("enh_wrong_detachment", ERROR,
+                                              f"强化「{u.enhancement}」不在已选分队的唯一现行清单中，未计分。"))
                 continue
             issues.append(ValidationIssue(
                 "enh_unpriced", WARN,
                 f"强化「{u.enhancement}」点数未知（无分队数据、不属于当前分队或库中"
                 "缺 cost），未计入总分",
                 surfaced_only=True))
-    return total, issues
+    return costs, issues
 
 
 def _validate_enhancements(db_path, roster: Roster, kw_map, unknown_ids,
-                           issues: List[ValidationIssue]) -> None:
+                           issues: List[ValidationIssue], costs) -> None:
     enhanced = [u for u in roster.units if u.enhancement]
     if not enhanced:
         return
@@ -285,7 +309,14 @@ def _validate_enhancements(db_path, roster: Roster, kw_map, unknown_ids,
 
     # 仅 CHARACTER 非 EPIC HERO（未知单位跳过：是否 CHARACTER 无从判定，
     # 已由 unit_not_found 披露——对不存在的单位断言「非 CHARACTER」是编造）
-    for u in enhanced:
+    upgrades = {index for index in costs if roster.formation and roster.units[index].enhancement.endswith("(Upgrade)")}
+    if upgrades:
+        issues.append(ValidationIssue("upgrade_bearer_unverified", WARN,
+                                      f"已计入 {len(upgrades)} 项升级的点数。携带条件尚未核验，特殊效果未纳入伤害模拟。",
+                                      surfaced_only=True))
+    for index, u in enumerate(roster.units):
+        if not u.enhancement or index in upgrades or (roster.formation and index not in costs):
+            continue
         if u.canonical_id in unknown_ids:
             continue
         kw = kw_map.get(u.canonical_id, set())
@@ -301,6 +332,8 @@ def _validate_enhancements(db_path, roster: Roster, kw_map, unknown_ids,
                 anchor="11版 军表构筑·Enhancements"))
 
     # 属于本 detachment（数据缺口则 surface 不假通过）
+    if roster.formation:
+        return
     valid = _valid_enhancement_names(db_path, roster.detachment_id, roster.faction_id)
     if valid is None:
         issues.append(ValidationIssue(

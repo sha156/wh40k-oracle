@@ -15,6 +15,7 @@ from typing import Dict, List, Optional
 
 from db_compile.lifecycle import Lifecycle
 from engines.roster.contracts import Roster, RosterUnit
+from engines.roster.official import squad_rows
 
 # 与 engines/simulator/assembly.py 对齐的严格档位正则：必须 "N model(s)"，避免把复合
 # datasheet 描述（"3 X and 3 Y"）里的头一个数字当成模型数（评审 CRITICAL）。
@@ -203,6 +204,7 @@ def recompute(db_path, roster: Roster) -> Roster:
                       if policy.current(row[1], "unit", uid)}
         chapter = _roster_price_slug(conn, roster, identities, has_keywords) if roster.faction_id == "SM" else None
         chapter_rows = {}
+        renamed = {}
         receipts = {}
         for u in roster.units:
             name_row = identities.get(u.canonical_id)
@@ -219,6 +221,14 @@ def recompute(db_path, roster: Roster) -> Roster:
                 new_units.append(replace(u, points=None))
                 continue
             rows = source.get("tiers") or []
+            if source.get("current") is False:
+                if roster.faction_id == name_row[1] and u.canonical_id not in renamed:
+                    renamed[u.canonical_id] = squad_rows(conn, roster.faction_id, u.canonical_id,
+                                                          name_row[0], source.get("checked_at"))
+                rows = renamed.get(u.canonical_id)
+                price = _official_cost(rows, u.models, counts[identity], u.loadout) if rows else None
+                new_units.append(replace(u, points=price))
+                continue
             if name_row[1] == "SM":
                 if roster.faction_id != "SM" or chapter is None:
                     new_units.append(replace(u, points=None))
@@ -236,7 +246,7 @@ def recompute(db_path, roster: Roster) -> Roster:
                     weapon_names = tuple(name for (name,) in conn.execute(
                         "SELECT name_en FROM weapons WHERE unit_id=?", (u.canonical_id,))
                         if isinstance(name, str))
-            price = None if source.get("current") is False else (
+            price = None if u.unmodeled and any(row["models"].casefold().startswith("per ") for row in rows) else (
                 _official_cost(rows, u.models, counts[identity], u.loadout, weapon_names)
                 if rows else unit_cost(pj, u.models))
             new_units.append(replace(u, points=price))

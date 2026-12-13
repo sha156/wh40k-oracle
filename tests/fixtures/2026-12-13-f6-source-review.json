@@ -1,0 +1,577 @@
+{
+  "review_date_utc": "2026-12-13",
+  "scope": "Source review only. No import authorization; points do not establish full rules.",
+  "installed_sha256": [
+    "7f6c9ec6f72cc538189f38c39a4838167212fe229ca93474b01a136e4938f58c",
+    "5b1fbe256a21862a5e33a20cfbfcef5cecea1c2df19800e99e0443abced46bdd"
+  ],
+  "previous_classifications_sha256": "f391e28fee849b3413a46c2fd78120bb56d936b21b8c84c34423c3ca6bfa6fb4",
+  "approved_historical_aliases": {
+    "000000395": "豪猪装甲车",
+    "000000402": "冷星战斗服指挥官",
+    "000000403": "战术兵蜂",
+    "000000413": "克鲁特食肉者小队",
+    "000000414": "克鲁特猿兽骑兵小队",
+    "000000415": "克鲁特猎犬队",
+    "000000420": "鬼覆战斗服",
+    "000000421": "激流战斗服",
+    "000000423": "水虎鱼",
+    "000000424": "魔鬼鱼",
+    "000000425": "剃刀鲨战斗机",
+    "000000426": "阳鲨轰炸机",
+    "000000427": "胡蜂人尖翼小队",
+    "000000428": "神射手小队",
+    "000000430": "天魟炮艇",
+    "000000434": "雷暴",
+    "000000446": "塔'钨钠至高装甲",
+    "000001364": "风暴爪炮艇",
+    "000001478": "强执战斗服指挥官",
+    "000002532": "虚空裂痕海盗",
+    "000002588": "克鲁特远猎者小队",
+    "000003699": "危机日铸战斗服小队",
+    "000003700": "危机火刃战斗服小队",
+    "000003701": "危机星镰战斗服小队",
+    "000003706": "克鲁特狂兽小队"
+  },
+  "open_cases": {
+    "Historical spelling": {
+      "000000408": {
+        "english": "Aun’shi",
+        "historical_chinese": "安’史",
+        "faction": "TAU",
+        "status": "Still unproven"
+      },
+      "000000409": {
+        "english": "Aun’va",
+        "historical_chinese": "安’瓦",
+        "faction": "TAU",
+        "status": "Still unproven"
+      },
+      "000000417": {
+        "english": "Stealth Battlesuits",
+        "historical_chinese": "潜行战斗服小队",
+        "faction": "TAU",
+        "listing_id": 379,
+        "listing_name": "(XV26)潜行战斗服小队",
+        "listing_faction": "钛帝国",
+        "status": "Still unproven"
+      },
+      "000000418": {
+        "english": "Crisis Battlesuits",
+        "historical_chinese": "危机战斗服小队",
+        "faction": "TAU",
+        "status": "Still unproven"
+      },
+      "000000431": {
+        "english": "Longstrike",
+        "historical_chinese": "遥击",
+        "faction": "TAU",
+        "status": "Still unproven"
+      },
+      "000000433": {
+        "english": "Broadside Battlesuits",
+        "historical_chinese": "炮击战斗服小队",
+        "faction": "TAU",
+        "listing_id": 944,
+        "listing_name": "(XV88)炮击战斗服小队",
+        "listing_faction": "钛帝国",
+        "status": "Still unproven"
+      },
+      "000000439": {
+        "english": "Shas’o R’alai",
+        "historical_chinese": "夏司’欧 R’ALAI",
+        "faction": "TAU",
+        "status": "Still unproven"
+      },
+      "000000443": {
+        "english": "Xv9 Hazard Battlesuits",
+        "historical_chinese": "XV9灾害战斗服小队",
+        "faction": "TAU",
+        "status": "Still unproven"
+      },
+      "000000444": {
+        "english": "Y’vahra Battlesuit",
+        "historical_chinese": "焰涌战斗服",
+        "faction": "TAU",
+        "status": "Still unproven"
+      },
+      "000000445": {
+        "english": "R’varna Battlesuit",
+        "historical_chinese": "燃雨战斗服",
+        "faction": "TAU",
+        "status": "Still unproven"
+      },
+      "000000447": {
+        "english": "Tetras",
+        "historical_chinese": "脂鲤小队",
+        "faction": "TAU",
+        "status": "Still unproven"
+      },
+      "000000448": {
+        "english": "Tx42 Piranha",
+        "historical_chinese": "TX-42水虎鱼",
+        "faction": "TAU",
+        "status": "Still unproven"
+      },
+      "000000449": {
+        "english": "Heavy Gun Drones",
+        "historical_chinese": "重型枪蜂小队",
+        "faction": "TAU",
+        "status": "Still unproven"
+      },
+      "000000452": {
+        "english": "Remora Stealth Drones",
+        "historical_chinese": "鮣鱼隐形兵蜂机队",
+        "faction": "TAU",
+        "status": "Still unproven"
+      },
+      "000000453": {
+        "english": "Barracuda",
+        "historical_chinese": "梭鱼",
+        "faction": "TAU",
+        "status": "Still unproven"
+      },
+      "000000456": {
+        "english": "Orca Dropship",
+        "historical_chinese": "逆戟鲸运输机",
+        "faction": "TAU",
+        "status": "Still unproven"
+      },
+      "000000458": {
+        "english": "Remote Sensor Tower",
+        "historical_chinese": "遥感哨塔",
+        "faction": "TAU",
+        "status": "Still unproven"
+      },
+      "000000459": {
+        "english": "Drone Sentry Turret",
+        "historical_chinese": "兵蜂哨戒炮",
+        "faction": "TAU",
+        "status": "Still unproven"
+      },
+      "000001363": {
+        "english": "Stormhawk Interceptor",
+        "historical_chinese": "风暴隼拦截机",
+        "faction": "GK",
+        "listing_id": 111,
+        "listing_name": "风暴隼拦截机",
+        "listing_faction": "星际战士",
+        "status": "Contradicted"
+      },
+      "000001391": {
+        "english": "Knarloc Riders",
+        "historical_chinese": "卡纳罗克骑兵队",
+        "faction": "TAU",
+        "status": "Still unproven"
+      },
+      "000001392": {
+        "english": "Great Knarloc",
+        "historical_chinese": "卡纳罗克巨兽",
+        "faction": "TAU",
+        "status": "Still unproven"
+      },
+      "000001477": {
+        "english": "Commander In Crisis Battlesuit",
+        "historical_chinese": "危机战斗服指挥官",
+        "faction": "TAU",
+        "status": "Still unproven"
+      }
+    },
+    "Black Library quarantine": {
+      "992": {
+        "requested_faction": "帝国特勤",
+        "english": "Ministorum Priest",
+        "returned_id": 577,
+        "returned_faction": "修女会",
+        "status": "Contradicted"
+      },
+      "1001": {
+        "requested_faction": "帝国特勤",
+        "english": "Watch Captain Artemis",
+        "returned_id": 122,
+        "returned_faction": "死亡守望",
+        "status": "Contradicted"
+      },
+      "1002": {
+        "requested_faction": "帝国特勤",
+        "english": "Watch Master",
+        "returned_id": 121,
+        "returned_faction": "死亡守望",
+        "status": "Contradicted"
+      },
+      "1094": {
+        "requested_faction": "闪耀军团",
+        "english": "LORD OF CHANGE",
+        "returned_id": 238,
+        "returned_faction": "混沌恶魔",
+        "status": "Contradicted"
+      }
+    },
+    "Captain on Bike": {
+      "000002702_w4": {
+        "english": "Hand flamer",
+        "carrier": "Captain on Bike",
+        "community_id": 3030,
+        "reason": "No matching profile",
+        "status": "Still unproven"
+      },
+      "000002702_w9": {
+        "english": "Twin boltgun",
+        "carrier": "Captain on Bike",
+        "community_id": 3030,
+        "reason": "Different profile under 双联爆弹步枪",
+        "status": "Still unproven"
+      }
+    },
+    "Ork released rule": {
+      "Gunwagon": {
+        "prices": [
+          [
+            "YOUR 1ST TO 2ND UNITS COST",
+            "1 model",
+            150
+          ],
+          [
+            "YOUR 3RD + UNIT COSTS",
+            "1 model",
+            160
+          ],
+          [
+            "WARGEAR OPTIONS",
+            "per Zzap Gun",
+            10
+          ]
+        ],
+        "status": "Still unproven"
+      },
+      "Runtherd": {
+        "prices": [
+          [
+            "YOUR UNIT COSTS",
+            "1 model",
+            10
+          ]
+        ],
+        "status": "Still unproven"
+      },
+      "Blitz Brigade / Boss Boomer": {
+        "price": 10,
+        "status": "Still unproven"
+      },
+      "Blitz Brigade / Targetin’ Gizmos": {
+        "price": 35,
+        "dec7_price": 25,
+        "status": "Still unproven"
+      },
+      "Brute Bosses / Brutal But Kunnin’": {
+        "price": 30,
+        "status": "Still unproven"
+      },
+      "Brute Bosses / Da Gobshot Thunderbuss": {
+        "price": 20,
+        "status": "Still unproven"
+      },
+      "Brute Bosses / Morgog’s Finkin’ Cap": {
+        "price": 50,
+        "status": "Still unproven"
+      },
+      "Brute Bosses / Proper Killy": {
+        "price": 15,
+        "status": "Still unproven"
+      },
+      "Brute Bosses / Surly as a Squiggoth": {
+        "price": 25,
+        "status": "Still unproven"
+      },
+      "Bully Boyz / Tellyporta Boss": {
+        "price": 20,
+        "status": "Still unproven"
+      },
+      "Bully Boyz / Wimp-kickaz": {
+        "price": 15,
+        "status": "Still unproven"
+      },
+      "Da Big Hunt / It Came from da Drops": {
+        "price": 20,
+        "status": "Still unproven"
+      },
+      "Dread Mob / Cybork Boosta": {
+        "price": 10,
+        "status": "Still unproven"
+      },
+      "Dread Mob / Dreadherder": {
+        "price": 30,
+        "exception": "GW preview only, 2026-08-21",
+        "status": "Still unproven"
+      },
+      "Flyboyz / Flyboss": {
+        "price": 20,
+        "status": "Still unproven"
+      },
+      "Flyboyz / Impulsive Recon": {
+        "price": 15,
+        "status": "Still unproven"
+      },
+      "Green Tide / ’Ardboyz": {
+        "price": 25,
+        "status": "Still unproven"
+      },
+      "Kult of Speed / Competitive Streak": {
+        "price": 15,
+        "status": "Still unproven"
+      },
+      "Kult of Speed / Smoky Gubbinz": {
+        "price": 10,
+        "status": "Still unproven"
+      },
+      "Madcap Meks / Enhanced Runt-maw": {
+        "price": 10,
+        "status": "Still unproven"
+      },
+      "Madcap Meks / Mekwaaagh! Mastermind": {
+        "price": 30,
+        "status": "Still unproven"
+      },
+      "Madcap Meks / Temperamental Shokka": {
+        "price": 20,
+        "status": "Still unproven"
+      },
+      "Taktikal Brigade / Kill Kommanda": {
+        "price": 20,
+        "status": "Still unproven"
+      },
+      "Taktikal Brigade / Throat-slittas": {
+        "price": 15,
+        "status": "Still unproven"
+      },
+      "War Horde / Da Boss Is Watchin’": {
+        "price": 25,
+        "status": "Still unproven"
+      },
+      "Wreckas / Kaptin’s Hat": {
+        "price": 35,
+        "dec7_price": 25,
+        "status": "Still unproven"
+      },
+      "Wreckas / Supa-snazz Dakka": {
+        "price": 25,
+        "status": "Still unproven"
+      },
+      "Wurrband / Da Krunch": {
+        "price": 10,
+        "status": "Still unproven"
+      },
+      "Wurrband / ’Eadbanger": {
+        "price": 15,
+        "status": "Still unproven"
+      },
+      "Wurrband / Warphead": {
+        "price": 25,
+        "status": "Still unproven"
+      }
+    }
+  },
+  "separate_listing_exclusions": {
+    "2742": {
+      "requested_faction": "星际战士",
+      "english": "Infiltrator Squad",
+      "returned_id": 70,
+      "returned_faction": "星际战士"
+    },
+    "2754": {
+      "requested_faction": "黑色圣堂",
+      "listing": "旗手",
+      "reason": "No English lookup key; no verified detail"
+    }
+  },
+  "receipts_sha256": {
+    "alias-000000408": "5f436694f846f55ab63552661effdfc045290d54c5779cbb5f8079b9b29390fd",
+    "alias-000000409": "9766b2651f7199bddf36b4c500fa0f55b2c8c7c4cc3c762e109411779ce351f8",
+    "alias-000000417": "53474e27b6fa61e18409ab446181dac82c7c5a15df626a61ce4bd382029df57e",
+    "alias-000000418": "05cbb096e98d6ca3cb8809d5887d7b2568204341b901fa95dfb6a6bff9680002",
+    "alias-000000431": "f35e5165a8208a504185e3e9d16c47bca8b6e8476d615b90b4ec931b4fca7d7c",
+    "alias-000000433": "e6e85f5b7ade14f5b6d7d5c632bd5a25d8b716ba1f5d5f46a5e9ce184f7a6f9a",
+    "alias-000000439": "6f4ffecf5c5cd8924a4760656bd14f5f0917d3a40268de117a3f7cdb606e361f",
+    "alias-000000443": "6ad2b8d06bf34f1d2bb5eee6eb8670b8731750866a35c99ed13c52143232f7a6",
+    "alias-000000444": "074f9a869e5e3fd7d374afa2b75c919c9c732065afc7d8f88757617801080d38",
+    "alias-000000445": "47bb6b25049529463ab66a52c08324a7d6282c2223f6832a7d784ff3e6d29f53",
+    "alias-000000447": "18a1805968405fd71cd4774d8a396c0797a5060492ed06490b785d045d1d169b",
+    "alias-000000448": "a203f2583f38524680957415d3d0c3380587f72e20a95330e15d24b4fe2be641",
+    "alias-000000449": "39ed52ea53e9d4716ba7619341f1d304bcd306133b73f042d692645236b7876d",
+    "alias-000000452": "e15e75f5e3a6b11bf95389775cb172093c0ebabcde425b191e5f656b124f4c62",
+    "alias-000000453": "0cbbf5759441f923cc77e8acb4e4f1310a24b77a3609cbd4690bb162f1152844",
+    "alias-000000456": "47ae0e15430d77a233bc57d826fa3500d8a219638b37804c107cc433ab451916",
+    "alias-000000458": "c675335b6616b74c25940d5bf1ae5406a6e7df4177feaf2aef325f34d29280a6",
+    "alias-000000459": "00968052a4081008b403311365c2278d5e8b6cf1276d0d2e31af68a535ae020e",
+    "alias-000001363": "8f8b28abba2f865cb93f25d3fda2406e42925df89dae385d8d6f3e0388d56a4f",
+    "alias-000001391": "d79c8fb38ae1b624f081160cb32578d4dc415b8b36b598c0bba42230d64cbce7",
+    "alias-000001392": "9beb68288f96809042c6835885e1cccb3827e600e79ab8aac22c4a01c696b072",
+    "alias-000001477": "1974b7dc722b8478de9aa655b1ebceda383905c7e4dfd90388c9864bd9876753",
+    "chinese": "0841ffb12e28bd8e3d4c0c42024c22a22da2f527fdc37ecfbdc609d0f9251e5d",
+    "detail-1001": "6b5bafd0af5dc4054934ef6ecc1a405ba96156993006d4caad3118c5545774c0",
+    "detail-1002": "dd9874431ffbe4cf6ab712c9cb3d01227577c3a1ab9a5f151226c7e941d72c79",
+    "detail-1094": "14b678e98175c330f28242744a4dd9ea8d3943fbf18ad98e8a3fe0920376986c",
+    "detail-2742": "c775af05a9eae3fdb40bb2e05f347c119f3e298331762b1bbbf4812dcfec372b",
+    "detail-2904": "d240c8b7f52f5b320cbf2207c1239affc40641c1f3cd481347951f940bcbf2fa",
+    "detail-3030": "9671f331b2c91aa93f53751c762337808bd77c55769f611298e82ae3dffbf470",
+    "detail-379": "3a5abca19996820e481d95bf95879d147e6032f5242ba7a520c955f2851179d0",
+    "detail-944": "f12afb6d91e773fc72f9ec2e6953ed2d0ef4b10cd4470f85c7a4834e395b59cf",
+    "detail-992": "fcbb91e20e558d7a6da4e1e9f62ad0b745db37dc239db86b37254edd5ed3cc1f",
+    "en-orks-updates": "9d1af6798fb778bd1ea2ff0aefcaa601031e865e0f1107cba40741cc8997c78a",
+    "en-orks": "85fedc4457bee1b54b9000996a33191d80d01a7fa1094089d6d1e5bde4d0985d",
+    "english": "e98b508c12476b98f264a72fc3bfb5b9bda030d75bf411edd0a1f70eaa4f6dc9",
+    "listing-1001": "9f0cd25e7ec08f51d9072c7281bec15b7bb16d2188b480a13c71a91d8d2f6dce",
+    "listing-1002": "94d09f14f67aea0d293896fe05e8e7b1de4add4f527a4d2b7c630e06ae821daf",
+    "listing-1094": "9317a388125d46d56ac652690edfbb7e87b1a5af4fffa5f2c66bf502d950f7ce",
+    "listing-2742": "cf1d6883d02535f548476b7d93ce18f26d1552adf17b04e0540ce08c0fa26b05",
+    "listing-2754": "d7a6dd6a347881adb76452912bc7579f8aa5b58decb79542fe1188674cc604ef",
+    "listing-2904": "25ac37d91c315f283f3a97a701364775c1d254b0bba6a2d55861e5a3b8a63fcc",
+    "listing-3030": "893f880e0ad9db0d6112935f7f4cf3335eb13032c889fe20c853d4bb339625cb",
+    "listing-379": "638673f6aa797c6705ba7784446c559635dc5214aced5a025444a82819a51613",
+    "listing-944": "659a2dfe2fcd4e4572db2ddd8e6258f4f2dabbd7f0f8fe9f00ebc7624f14e244",
+    "listing-992": "2a5823f36e0e8b26d35e1eacd4026f1fb68a523a9d2363efef6afcff80975244",
+    "pdf-chinese-0": "16ade76636ca948ba00c4e414930fbdf439b2165984cbf3d43f6bd027d94cee1",
+    "pdf-chinese-1": "e3646f3ffde707559f680bff9a53e0977a4e8dbbf86564aeb5f1bfbd908d795f",
+    "pdf-chinese-11": "a4095cbc39e67fd99c75cdac3be44028a14a8a0c81cf74d7697ade92519d241c",
+    "pdf-chinese-12": "dffb669dba22caebc9bd271f58feedfe35be940fed02e86db84ff2fb8bfdc45d",
+    "pdf-chinese-14": "106ef721d407bd8cec5b190384e012ad11044423b555a6908bde8cbfee0fcd9f",
+    "pdf-chinese-15": "8c890b280f3bee8dc383038b1c46b5357949ff33062aa6641e73fe034792b25c",
+    "pdf-chinese-16": "d49b9ae7b46e81b6993ce04dcd5976be2dce6556b8672b767ea8970de4befee5",
+    "pdf-chinese-17": "95f68e3a53fbe56132b279f4803223535acc4447447526f82550de740584a893",
+    "pdf-chinese-18": "4c971f66c03d17f66b9073b52c995c366401385e24b72e374aa03f74322190a0",
+    "pdf-chinese-19": "c79206e29a726ae46df44b5e6ada3e286eb97764dde381788bfc02ff449c7886",
+    "pdf-chinese-2": "cf88356e89bf33961cbbd00c77061b95a98baf03fe11a937e9d25df2b522eac8",
+    "pdf-chinese-20": "ccc20398dafde09066c28230cc6c956b9140dd25370f76e4c91a5440c857c1b6",
+    "pdf-chinese-21": "03887ee549898cfd27b3b7a4e281f8bad975537cc83ca7256b825fd36b0e6c9f",
+    "pdf-chinese-23": "ab9d550631d65509bad327f53565bfb7419edfe5925a312ece1914e0beefe5f5",
+    "pdf-chinese-24": "5b84d7a293579bb0da77bc24caf2a20c4bd2df140f58e8a935858202823068ac",
+    "pdf-chinese-25": "ac6765571ce023b038b35cba00c34741f124ca7d51a9bb5c80ed87c216084944",
+    "pdf-chinese-3": "4fbf65fd1fb1f8988d88f816a95b0f424b18c8c03bf3f19141b452e7edf934d0",
+    "pdf-chinese-5": "12f9964a0ab2de96902b0b3e284231cdad0b16d72331213fd504a851dab19f0e",
+    "pdf-chinese-7": "4fb03f2780c37d79595e4fc7199abcc675b07b5aceac357a1584d942a4845f0b",
+    "pdf-chinese-8": "804e5aee2a46a99e0ac3baf9c84b4cbddd46ff464bdcd8ed34148daa4df0c288",
+    "pdf-chinese-9": "557acd26f80e0449991c2004df36f627ccac01e408104e7f112cf0f3dfaf7ebb",
+    "pdf-english-1": "ac263f4f63d03baff6de240858b27a69eff937ff2cf94d1feb88ccea909614de",
+    "pdf-english-11": "5509bfc45bc55ed98201bb8676d4bb636bc5eb8482c3975ddca6c1e19106a485",
+    "pdf-english-14": "79597376948e16dd05bbf2a4f6c521806710f7470c1a24716143159394067089",
+    "pdf-english-15": "a2cc0d0fb7557eb608260fa6e80bced6bab072a534bcfa3e1bc9debfae3ec286",
+    "pdf-english-18": "2a2c12d263494a776330dbb1b8bd309dee8e26a4eaca6fa541338f3780d36144",
+    "pdf-english-19": "07eba7efbe37bd5040a2bf58e1a6f4bee88265b4c5e95f11519712fea9d09bd4",
+    "pdf-english-2": "cad4688977745c0c0daf927396436164c26500a80485dfd7191fe220853d53a0",
+    "pdf-english-21": "cc90c83b8d326c74ebe5ad87a14ea2675a65b4c105af34973ff2e32b606d7a29",
+    "pdf-english-22": "b171e922a638527cbc49d16ec11a86c8fb582d42205358e82b597f85e6d59229",
+    "pdf-english-24": "6cc30cf73e7c02a13d1db8edbdb5062fd1c859b33158a49456b9f80068e8c374",
+    "pdf-english-25": "ef9dbc91ec0960092491ac267fd7e9332b205b25ee459124447974aa1428445d",
+    "pdf-english-26": "99b8634852d5c6f42f9296c90f5f7fd030d8981a9becd97dfb793660ebe6ea24",
+    "pdf-english-28": "dd8457e9a737a2295aee2624514e9e1e216900e52c41b9d2a8eb7b76d96cbe9d",
+    "pdf-english-29": "bb387d83a127094e125c375c2b6f1bba0b1638254ca1a6735627524be77fb85e",
+    "pdf-english-3": "b064245bb83e9f8918224209e348866cee0f2d850a38e9eb0799efc5f88a2aba",
+    "pdf-english-30": "d4f0ca125a51161d93e21529c7fc2adee004eaf62f0139a85230b817039623bb",
+    "pdf-english-32": "6888dd28439cc6a6f7fffcb7f72d88dd6000aae51b74a559481ce219067648af",
+    "pdf-english-33": "3d8351ca0a8da81643d85bdb82265d0cf03c8bdbebcea4f1cee165a0b17e9048",
+    "pdf-english-35": "4aac95c717823c64a54059dea9044c0d02799d20dcef0913e777b4da59838b01",
+    "pdf-english-4": "67c446c80ef790db8511f887364c1fcaf56bce1d15a5ed43f04130d0f677395f",
+    "pdf-english-9": "73a8a8550c9caf0f9e25830c5f194ae55f9dd9ca36baf3533664caa401f124c0",
+    "zh-grey-knights-updates": "2acb99b121b37372c725037bd3d3416629368b3686f095a315f764c68c47f5e8",
+    "zh-grey-knights": "a20a47a1e109efe3155b31676f71356a6863b5ff063569e4af5f3daa39a7e071",
+    "zh-space-marines-updates": "b61f7aab031d3210c133d153fd16cf8349b4cdd243384c4fd490d451cbe179f6",
+    "zh-space-marines": "ffbbc6c14952982a1d87d03eed9ff2d34754e5d35d435c7f46a7ed076980bc09",
+    "zh-tau-empire-updates": "e1d7e01a9a876197a1111090df46821db21d7ade0a58c32351de7981cf786225",
+    "zh-tau-empire": "e1cd22cd7a9e5a57eb0842ce13735f0da2884a95fa20d6a64f6c64424c4a180d"
+  },
+  "source_sha256": {
+    "alias-000000408": "d989b9ea0bb112e5ccae534cf2c094f1d616e44c15be408986aa7274e755f1ec",
+    "alias-000000409": "d989b9ea0bb112e5ccae534cf2c094f1d616e44c15be408986aa7274e755f1ec",
+    "alias-000000417": "25eb2e3513a51c75dc4ee3c81203334c7d7683098a387e430a879f788c61b0bc",
+    "alias-000000418": "d989b9ea0bb112e5ccae534cf2c094f1d616e44c15be408986aa7274e755f1ec",
+    "alias-000000431": "d989b9ea0bb112e5ccae534cf2c094f1d616e44c15be408986aa7274e755f1ec",
+    "alias-000000433": "777bfe23885ef4f9b21f62b904beab61568f1a4356d52dea6c805406fa4433c9",
+    "alias-000000439": "d989b9ea0bb112e5ccae534cf2c094f1d616e44c15be408986aa7274e755f1ec",
+    "alias-000000443": "d989b9ea0bb112e5ccae534cf2c094f1d616e44c15be408986aa7274e755f1ec",
+    "alias-000000444": "d989b9ea0bb112e5ccae534cf2c094f1d616e44c15be408986aa7274e755f1ec",
+    "alias-000000445": "d989b9ea0bb112e5ccae534cf2c094f1d616e44c15be408986aa7274e755f1ec",
+    "alias-000000447": "d989b9ea0bb112e5ccae534cf2c094f1d616e44c15be408986aa7274e755f1ec",
+    "alias-000000448": "d989b9ea0bb112e5ccae534cf2c094f1d616e44c15be408986aa7274e755f1ec",
+    "alias-000000449": "d989b9ea0bb112e5ccae534cf2c094f1d616e44c15be408986aa7274e755f1ec",
+    "alias-000000452": "d989b9ea0bb112e5ccae534cf2c094f1d616e44c15be408986aa7274e755f1ec",
+    "alias-000000453": "d989b9ea0bb112e5ccae534cf2c094f1d616e44c15be408986aa7274e755f1ec",
+    "alias-000000456": "d989b9ea0bb112e5ccae534cf2c094f1d616e44c15be408986aa7274e755f1ec",
+    "alias-000000458": "d989b9ea0bb112e5ccae534cf2c094f1d616e44c15be408986aa7274e755f1ec",
+    "alias-000000459": "d989b9ea0bb112e5ccae534cf2c094f1d616e44c15be408986aa7274e755f1ec",
+    "alias-000001363": "f86f5c1557f45081b51eec152ae4226912b1c2c57685426f9c73d21028772f85",
+    "alias-000001391": "d989b9ea0bb112e5ccae534cf2c094f1d616e44c15be408986aa7274e755f1ec",
+    "alias-000001392": "d989b9ea0bb112e5ccae534cf2c094f1d616e44c15be408986aa7274e755f1ec",
+    "alias-000001477": "d989b9ea0bb112e5ccae534cf2c094f1d616e44c15be408986aa7274e755f1ec",
+    "chinese": "0703ef3874928c709acf12eef63021fa28448acd9bb1c992797e1af711a7e1db",
+    "detail-1001": "146dbe12093dbbbe4dd5f65509ae380758744dde4b8f9bf871a700c7f47fa5ba",
+    "detail-1002": "5f19096b8204965c2b1c11d1bb60caec67758f0b199d985f1be24826cb18b953",
+    "detail-1094": "c39db4f8db74e7ff8adde7e80ab1b6a8313cae5a321ea36bf79edb52b0979d44",
+    "detail-2742": "a3e08dd06565f28147c405b4d9b0e81ae906f94f21241e2d11c31eca187b7ca2",
+    "detail-2904": "f7815dfa23d1f43c6a2e43231c79d452d27309921216b7064918db3b720dcc86",
+    "detail-3030": "dae0ebc2e3da38dedc5329ed93864bdb87e557a95cb5b8c2fa03b7cc6071986e",
+    "detail-379": "3a30dde29596e5be4e2e623e685a4369e9b9f17b82e052fa25f59a0e0a0ef483",
+    "detail-944": "d4df56e61e99df9b5ffe90f84609212b6ab5e04a6760413134d8c3174291648c",
+    "detail-992": "8f7add7f1d41a65bf2a9d3bc1268cec492167e34581019e48fa0e5fc3a18114d",
+    "en-orks-updates": "0e06ea8ea998f80e26ee60d99e4214355d5ec68c9b95c5103d2835979ed26e41",
+    "en-orks": "4639ebc12eb67aa88ae848cc7fbf7a28be6910fb2335810d649e75c07688d015",
+    "english": "cd34550bd81f586085fe19099f20debb3c3203e969e67e1f0e054dd68c392ff6",
+    "listing-1001": "12740fda85a287841f8e81042c963a3f5994f3e55b9785a8479c54c5e5cf76e1",
+    "listing-1002": "a7717fe27eaa0cd73a542e0d424d20ab0b89ea5386a755b2f33e2b74df362035",
+    "listing-1094": "88f61e643210d08ceeafb392d538f4e7d308a8160cf6c2f114b7d796140f60d3",
+    "listing-2742": "92909ff54eed18598f24324af78ba467427d2be273a928ca426866fa850b41fa",
+    "listing-2754": "7c79cf286a16a06859899c12adafd726b7467b76b6e1d8526f4a00e6d76523e9",
+    "listing-2904": "13c36e1181262fa7287e9da91357004a460233acd41d6f85894b3cb419dcb35e",
+    "listing-3030": "807424060f3453cea57fd78fdce763aeed0f7c3dbc53639fedd82892fd154ba5",
+    "listing-379": "25eb2e3513a51c75dc4ee3c81203334c7d7683098a387e430a879f788c61b0bc",
+    "listing-944": "777bfe23885ef4f9b21f62b904beab61568f1a4356d52dea6c805406fa4433c9",
+    "listing-992": "aab5a043e209be509a2b650734a58cc5f9ef50c2f05d4c132c355c2752e23988",
+    "pdf-chinese-0": "35291882b46eb0151cd256438f5a0280c7b14a2fe6d82e4d96e47bd3fcf7c58d",
+    "pdf-chinese-1": "2feb6d9c59620d1a1174ba288798a1693bbf2f6e66a7671cbf666b8b074943c3",
+    "pdf-chinese-11": "a6d1733808a38ef09bae21228aa88a1fa2e45ced09c4e586c901e633cb4b5082",
+    "pdf-chinese-12": "52473bce95089badcdff7df81074460a493aa84e863107cbbf348625b1b80010",
+    "pdf-chinese-14": "6e00794d997336cf3e2b4859ce4581d2a31db146fc7283ca1ed091e762984e1c",
+    "pdf-chinese-15": "44c481421e19bb3653a264ba3ff24f441d9b9107305262f9086c2c9cd7ff5eda",
+    "pdf-chinese-16": "f9d4c4eedc950b9ae86ff46511861137768af4303b5316e283b063e5758cdb57",
+    "pdf-chinese-17": "1ffe5e4f35017b9fb3af99cd7eaddbe13aa0c8d2ede250e065169db05951a67a",
+    "pdf-chinese-18": "7bac00ade4d0d8a98840b93de201d13242774c712fa76d81789dcebcd20a3b35",
+    "pdf-chinese-19": "3938225840b7b2ec7d7d44de54406769fcf37aa438b72c1ab3fba3ed938c9f99",
+    "pdf-chinese-2": "579a3ccb8540fcc4cf40f2837994a4f5f5ed18d13911c6ff1819062ac6e316ba",
+    "pdf-chinese-20": "f0de357d852d4cd00da96a9c3e3b89157382939dc5d34721949ecf0c3199bff5",
+    "pdf-chinese-21": "f61380230b02ac38daa365f86487e727e6397fa2ae11a42efb5ae66accbd4701",
+    "pdf-chinese-23": "bb5e9c31266360fdb44fa995ea5487fd6599781392108dc08fa199abf26f725a",
+    "pdf-chinese-24": "a8707c3162b379dbf8cc4c9be69c6db3517e3ca105a624b2033a0310d2ea9ebe",
+    "pdf-chinese-25": "be3f7121de34df9d1de57321fc00bab46d9a9c0dd7cf1ec2ee540f9c69fa460c",
+    "pdf-chinese-3": "7b416cdc50fd97ee663a4c659f89f9a02f9dd3678ba8a389009636994bc6f218",
+    "pdf-chinese-5": "f7dd6ab166d29821f7f146f1e4d8fd0619760095dafe3d1115cad1e16fd504e1",
+    "pdf-chinese-7": "5f6bf8a6025ef1dfef5dde5fba82aec83de04c42f6d500b081147cca2c78e761",
+    "pdf-chinese-8": "98b7072868ac331883a509f878c239c0938cc88a836c2b8517613b4eaa3cf792",
+    "pdf-chinese-9": "b9a9e353fb3c04cb5c7c5f6e873f5583cb1e884d2f5c76681a56e3658aa61546",
+    "pdf-english-1": "c7c86b421ce77e63d128201a3e06f751b306b50a9b5e178f18175b7cc4ddbb4f",
+    "pdf-english-11": "b90dd5ccfd0540b70a9f75270cf8bd3082814e9dbb3555e2a96f3f881cf4e8b1",
+    "pdf-english-14": "a0473a40aeeef9fb9e3cfded07caf12ca9165e2efe75f3be58ef92614ff9c9b6",
+    "pdf-english-15": "eac4a54174ecf4f907affc75f3daf97afc709c9d33c71230fd912a8c554d37aa",
+    "pdf-english-18": "a1b90e6263ba8eeebbf1c78ebd043dc9a929a1c7b9b3766e7cbac3d4bdabcf97",
+    "pdf-english-19": "f260c49b87bb07bc0e11c42aa8dcf6bdfffd5dab9e938742bab011d20a80a834",
+    "pdf-english-2": "22e6376a73ae169582bdb5c3654039b6c400a168378fb95b603c2175685865db",
+    "pdf-english-21": "1903ee25e8011316fd569d4d30b7f031db1325d555ae6f91ddebbe4e8e95b8ed",
+    "pdf-english-22": "10a954ce0ff3ffe38dca2477284d999348c0ddaca87dd4ebeef7c87e3080d8e4",
+    "pdf-english-24": "86126335744d98eb35fafc30d865153bb1fc53a1525080a714c961e311e72fb3",
+    "pdf-english-25": "2ff9fa6603498b185be7d4ce48d4a527d28a6ac97c538ca7c677bdf444d9ba9a",
+    "pdf-english-26": "d3584de55ab768457de87b261fd8f9d963426bad0fe0a1b5a1eed53c4ebff08f",
+    "pdf-english-28": "9ccfd231bcdc6a3eab6d97a2cd7e25ab23e537da00daebc2c17effb67fa26e9e",
+    "pdf-english-29": "de778c6258f50392cf96f9c6eb62fbd798464caee4770742cafe120d184f37c0",
+    "pdf-english-3": "64ae5d8f3510d33950331034813a71480145a38851a05104990b32c69719543a",
+    "pdf-english-30": "ebb80b6905b47eefd97f3e42bfd8017c0f538e376cfab994b0a06db8625f23df",
+    "pdf-english-32": "a71bb5889d3b254ce8e76aaee99f0a4fca9b1fe651d5fe8798ad505de135114c",
+    "pdf-english-33": "5e330ba863fe78be27161f8e5916ac3fae187e64efd377a5f0de6c6009e1ebc0",
+    "pdf-english-35": "f58f57058bc5d94542f32113b5139dbc4b213b52054b8499d5d2eb10f8cedcc8",
+    "pdf-english-4": "2e21e61ebbd58953c9e475171c867323d7ef575f74d82de91972ae5977e5da41",
+    "pdf-english-9": "bd0f7b9e73336fe21f77afd3fe39f690cf77b7d37b1942d91fe852c83e3cef31",
+    "zh-grey-knights-updates": "364c81702de18a40af1e67db688ddcfdedd96bb907f91792d1e9d7cbca2e1cfa",
+    "zh-grey-knights": "c8a45588b859e2a5f067eac5fa08a8a646f10c048494edc677a862a51d46e287",
+    "zh-space-marines-updates": "82c6d8e66a7b8bc9fc848e38cb0c60316d5dfcf23264ee91f57d649cd7e8c1b3",
+    "zh-space-marines": "1512f25727072cb838d436ed056f619983fd3517a10c335b9b1c39bee60e23a1",
+    "zh-tau-empire-updates": "0e13e939da29a346d09d4115339afe7284687f9beabf99ce79a8ddac668cd8df",
+    "zh-tau-empire": "37a36d908ac667e8c75264e5dd13a130ed7bd41ff0a4dd1513c3e359a3f90102"
+  }
+}

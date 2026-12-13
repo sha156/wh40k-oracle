@@ -176,8 +176,11 @@ def project_reviewed_abilities(
         return None
     official = _normalise_english(english_abilities)
     fallback = [_official_entry(ability) for ability in official]
+    if review.get("english_label"):
+        for entry in fallback:
+            entry["source_label"] = review["english_label"]
     if (_digest(chinese_abilities) != review["chinese_abilities_sha256"] or
-            _digest(official) != review["english_abilities_sha256"]):
+            _digest(official) != review["english_abilities_sha256"] or not review["chinese_selections"]):
         return fallback
     selections = {item["canonical_name_en"]: item
                   for item in review["chinese_selections"]}

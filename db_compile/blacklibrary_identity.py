@@ -26,8 +26,53 @@ _REVIEWED = {
     "1002": ("watchmaster", "帝国特勤", "000003815", "AoI", True),
     "238": ("lordofchange", "混沌恶魔", "000001120", "CD", False),
     "1094": ("lordofchange", "闪耀军团", "000004124", "TS", True),
+    "214": ("techpriestenginseer", "星界军", "000001396", "AM", False),
+    "598": ("techpriestenginseer", "机械修会", "000000840", "AdM", False),
 }
 _FAMILIES = frozenset(signature[0] for signature in _REVIEWED.values())
+
+_ENGINSEER_SHA256 = {
+    "214": "77be346436c5d76b63a9f8f373841529af3b4ea8eb09d26b78c6e05d50b884ee",
+    "598": "88618f2e38367ec611b8a859b665c990f1ae6cb0a2c672b4246db4296837d358",
+}
+_ENGINSEER_TARGETS = {
+    "000001396": ("Tech-Priest Enginseer", {
+        "keywords": ["Imperium", "Tech-Priest Enginseer", "Infantry", "Character"],
+        "faction_keywords": ["Astra Militarum"]}),
+    "000000840": ("Tech-priest Enginseer", {
+        "keywords": ["Infantry", "Cult Mechanicus", "Enginseer", "Tech-Priest", "Character", "Imperium"],
+        "faction_keywords": ["Adeptus Mechanicus"]}),
+}
+_ENGINSEER_SOURCES = {
+    "214": " Tech-Priest Enginseer",
+    "598": "TECH-PRIEST ENGINSEER",
+}
+
+
+def is_enginseer(canonical_id: str) -> bool:
+    return canonical_id in _ENGINSEER_TARGETS
+
+
+def detail_identity_allowed(conn: sqlite3.Connection, canonical_id: str) -> bool:
+    """Exclude cross-faction overlays already stored by the older importer."""
+    if not is_enginseer(canonical_id):
+        return True
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                        "AND name='blacklibrary_detail_identity'").fetchone():
+        return False
+    rows = conn.execute(
+        "SELECT i.source_id,i.source_name_en,i.source_faction_zh,i.canonical_name_en,"
+        "i.faction_id,d.faction_zh,d.source FROM blacklibrary_detail_identity i "
+        "JOIN unit_zh_detail d ON d.canonical_id=i.canonical_id WHERE i.canonical_id=?",
+        (canonical_id,)).fetchall()
+    if len(rows) != 1 or rows[0][0] not in _ENGINSEER_SOURCES:
+        return False
+    key = rows[0][0]
+    _, faction_zh, expected_id, faction, _ = _REVIEWED[key]
+    name, keywords = _ENGINSEER_TARGETS[canonical_id]
+    return (canonical_id == expected_id and
+            rows[0][1:] == (_ENGINSEER_SOURCES[key], faction_zh, name, faction, faction_zh, "blackforum") and
+            bool(_canonical_target(conn, canonical_id, name, faction, keywords)))
 
 # Frozen, independently verified raw/cached lineage. These exceptions authorize
 # community Chinese text only; they never import source stats into official cells.
@@ -64,6 +109,12 @@ def original_detail_record(record: Mapping) -> Mapping:
     return original
 
 
+def _record_sha256(record: Mapping) -> str:
+    encoded = json.dumps(record, ensure_ascii=False, sort_keys=True,
+                         separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
 def _verified_binding(record: Mapping, binding: Mapping) -> bool:
     # A snapshot merge wraps retained records without changing their body.
     # Verify the complete original record against the reviewed hash.
@@ -72,9 +123,7 @@ def _verified_binding(record: Mapping, binding: Mapping) -> bool:
             or record.get("faction_zh") != binding["source_faction_zh"]
             or record.get("provenance") != binding["provenance"]):
         return False
-    encoded = json.dumps(record, ensure_ascii=False, sort_keys=True,
-                         separators=(",", ":")).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest() == binding["record_sha256"]
+    return _record_sha256(record) == binding["record_sha256"]
 
 
 def source_bound_detail_ids(conn: sqlite3.Connection, record: Mapping) -> Optional[list[str]]:
@@ -90,19 +139,24 @@ def source_bound_detail_ids(conn: sqlite3.Connection, record: Mapping) -> Option
         return None
     if binding is None or not _verified_binding(record, binding):
         return []
+    return _canonical_target(conn, binding["canonical_id"], binding["canonical_name_en"],
+                             binding["canonical_faction_id"], binding["canonical_keywords"])
+
+
+def _canonical_target(conn: sqlite3.Connection, cid: str, name: str, faction: str,
+                      expected_keywords: Mapping) -> list[str]:
     columns = {r[1] for r in conn.execute("PRAGMA table_info(units)")}
     if not {"id", "name_en", "faction_id", "keywords_json"} <= columns:
         return []
-    cid = binding["canonical_id"]
     row = conn.execute("SELECT name_en, faction_id, keywords_json FROM units WHERE id = ?",
                        (cid,)).fetchone()
-    if not row or row[:2] != (binding["canonical_name_en"], binding["canonical_faction_id"]):
+    if not row or row[:2] != (name, faction):
         return []
     try:
         keywords = json.loads(row[2])
     except (TypeError, ValueError):
         return []
-    if keywords != binding["canonical_keywords"]:
+    if keywords != expected_keywords:
         return []
     return [cid]
 
@@ -122,26 +176,29 @@ def _signature(record: Mapping):
 def quarantined_detail(record: Mapping) -> bool:
     """Reject drifted reviewed identities and unverified known wrong responses.
 
-    Unknown signatures in these four families need review. Legacy originals are
-    accepted without provenance; the four confirmed wrong retained bodies are
+    Unknown family signatures need review. Enginseers require the exact original
+    cache fingerprints. The four confirmed wrong retained bodies are
     accepted only after top-level ``verified_capture`` provenance replaces them.
     """
     binding, governed = _bound_signature(record)
     if governed:
         return binding is None or not _verified_binding(record, binding)
-    _, family, signature = _signature(record)
+    key, family, signature = _signature(record)
     if signature is None:
         return family in _FAMILIES
     expected_family, expected_faction, _, _, needs_verification = signature
     if family != expected_family or record.get("faction_zh") != expected_faction:
         return True
+    if key in _ENGINSEER_SHA256:
+        return _record_sha256(original_detail_record(record)) != _ENGINSEER_SHA256[key]
     provenance = record.get("provenance")
     verified = isinstance(provenance, dict) and provenance.get("status") == "verified_capture"
     return needs_verification and not verified
 
 
 def scoped_detail_ids(record: Mapping, candidate_ids: Iterable[str],
-                      factions_by_id: Mapping[str, str]) -> list[str]:
+                      factions_by_id: Mapping[str, str], *,
+                      conn: Optional[sqlite3.Connection] = None) -> list[str]:
     """Return allowed canonical candidates without mutating inputs or guessing.
 
     Candidates for unrelated English families retain existing multi-faction
@@ -153,10 +210,15 @@ def scoped_detail_ids(record: Mapping, candidate_ids: Iterable[str],
     candidates = [cid for cid in candidate_ids if cid not in _BOUND_IDS]
     if quarantined_detail(record):
         return []
-    _, _, signature = _signature(record)
+    key, _, signature = _signature(record)
     if signature is None:
-        return candidates
+        return [cid for cid in candidates if cid not in _ENGINSEER_TARGETS]
     _, _, canonical_id, canonical_faction, _ = signature
     if canonical_id in candidates and factions_by_id.get(canonical_id) == canonical_faction:
+        if key in _ENGINSEER_SHA256:
+            if conn is None:
+                return []
+            name, keywords = _ENGINSEER_TARGETS[canonical_id]
+            return _canonical_target(conn, canonical_id, name, canonical_faction, keywords)
         return [canonical_id]
     return []

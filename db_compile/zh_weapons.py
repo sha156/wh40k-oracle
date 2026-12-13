@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from db_compile.active_units import active_unit_ids
+from db_compile.blacklibrary_identity import detail_identity_allowed
 from db_compile.source_reconcile import WEAPON_PAIR_FIELDS
 
 # Pass C 的把关阈值：阵营内多数派要够压倒；跨阵营要样本够多且多数派同样压倒
@@ -273,6 +274,11 @@ def has_reviewed_weapon_profiles(conn, unit_id):
                         "ON r.weapon_id=w.id WHERE w.unit_id=? LIMIT 1", (unit_id,)).fetchone() is not None
 
 
+def _localized_profiles(conn):
+    return [(cid, raw) for cid, raw in conn.execute(
+        "SELECT canonical_id, weapons_json FROM unit_zh_detail") if detail_identity_allowed(conn, cid)]
+
+
 def _pairing_inputs(conn, details):
     """Use reviewed pre-amendment profiles as matching evidence only."""
     refs = {}
@@ -317,7 +323,7 @@ def build_zh_weapon_names(db_path, apply: bool = True, history_path=None) -> Dic
     try:
         _ensure_column(conn)
         conn.execute("BEGIN IMMEDIATE" if apply else "BEGIN")
-        details = conn.execute("SELECT canonical_id, weapons_json FROM unit_zh_detail").fetchall()
+        details = _localized_profiles(conn)
         history = _historical_names(conn, history_path or HISTORY_PATH)
         inputs, revised, blocked = _pairing_inputs(conn, details)
         if apply:
@@ -449,7 +455,7 @@ def build_keyword_glossary(db_path, apply: bool = True) -> Dict[str, Any]:
             )""")
         pairs: Dict[str, Counter] = defaultdict(Counter)
         conn.execute("BEGIN IMMEDIATE" if apply else "BEGIN")
-        details = conn.execute("SELECT canonical_id, weapons_json FROM unit_zh_detail").fetchall()
+        details = _localized_profiles(conn)
         inputs, revised, _blocked = _pairing_inputs(conn, details)
         for cid, wj in details:
             zh = _load_zh_weapons(wj)

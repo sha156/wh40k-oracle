@@ -25,6 +25,9 @@ def _key(text):
 def parse_roster(db_path, text, faction_id=None, detachment_id=None, size="strike_force"):
     if not isinstance(text, str) or len(text) > 20000:
         raise ValueError("军表文本须在 20000 字符以内")
+    if "由黑图书馆提供技术支持" in text or re.search(r"(?m)^\s*编码\s*[:：]", text):
+        from engines.roster.black_library import parse_black_library
+        return parse_black_library(db_path, text)
     issues, units = [], []
     lines = list(enumerate(text.splitlines(), 1))
     with closing(sqlite3.connect(str(db_path))) as conn:

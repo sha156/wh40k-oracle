@@ -244,6 +244,34 @@
           "reason": "Faction heading without a rule body."
         }
       ]
+    },
+    {
+      "unit_id": "000001396",
+      "reviewed_on": "2026-12-13",
+      "review_scope": "English only. The AM blessing adds discretion and omits the explicit lost-wounds limit. No community ability approved.",
+      "chinese_abilities_sha256": "ad532ebb68699ea4d5b1ac583542f01285237fff963b61ab2ed2299b74e63230",
+      "english_abilities_sha256": "19acc3623b3e6a72d6ab56c8805013b94de618252bfbeace5fff9ba8ba6aafa3",
+      "provenance": {
+        "chinese_source_id": 214,
+        "chinese_capture": "db_sources/blacklibrary/snapshots/20260926-resume/raw/unit-details/802b906a18591ead.json",
+        "english_source": "db/wh40k.sqlite abilities owner_id=000001396 ORDER BY rowid, name_en and text_zh"
+      },
+      "english_label": "结构库英文",
+      "chinese_selections": []
+    },
+    {
+      "unit_id": "000000840",
+      "reviewed_on": "2026-12-13",
+      "review_scope": "English only. The AdM Enginseer translation omits the leading-a-unit exception. No community ability approved.",
+      "chinese_abilities_sha256": "73a6a3fbfde4387e04aa23b930b6606d17fc3b8687c13d4e5e03bd91a9597644",
+      "english_abilities_sha256": "e3fecb4356c45e4753cfd96d90deddfb10b3e55e7412b485f0b92720f6123428",
+      "provenance": {
+        "chinese_source_id": 598,
+        "chinese_capture": "db_sources/blacklibrary/snapshots/20260926-resume/raw/unit-details/bf7db3a1fea244ba.json",
+        "english_source": "db/wh40k.sqlite abilities owner_id=000000840 ORDER BY rowid, name_en and text_zh"
+      },
+      "english_label": "结构库英文",
+      "chinese_selections": []
     }
   ]
 }

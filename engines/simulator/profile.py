@@ -59,7 +59,7 @@ def _row_to_model(row: sqlite3.Row) -> Dict:
     }
 
 
-def _row_to_weapon(row: sqlite3.Row) -> WeaponProfile:
+def weapon_from_row(row: sqlite3.Row | tuple[str, ...]) -> WeaponProfile:
     from engines.simulator.keywords import build_weapon_effects  # 延迟避免循环
 
     name_zh, name_en, rng, a, bs_ws, s, ap, d, kj = row
@@ -94,7 +94,7 @@ def load_weapon_pool(db_path, unit_id: str) -> List[WeaponProfile]:
         ).fetchall()
     finally:
         conn.close()
-    return [_row_to_weapon(r) for r in rows]
+    return [weapon_from_row(row) for row in rows]
 
 
 def load_abilities(db_path, unit_id: str) -> Tuple[AbilityRecord, ...]:

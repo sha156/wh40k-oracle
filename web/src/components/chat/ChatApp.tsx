@@ -15,6 +15,11 @@ const EXAMPLES = [
   "破敌重誓相比于以前更新了什么？",
 ];
 
+function createChatId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 interface ChatAppProps {
   initial?: Exchange;
 }
@@ -27,6 +32,7 @@ export function ChatApp({ initial }: ChatAppProps) {
   const [hydrated, setHydrated] = useState(Boolean(initial));
   const [restored, setRestored] = useState(false);
   const [storageWarning, setStorageWarning] = useState(false);
+  const [startFailed, setStartFailed] = useState(false);
   const [showJump, setShowJump] = useState(false);
   const [conversationKey, setConversationKey] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
@@ -71,14 +77,22 @@ export function ChatApp({ initial }: ChatAppProps) {
     }
   }, [state.messages]);
 
-  const submit = useCallback(async (rawQuestion: string) => {
+  const submit = useCallback(async (rawQuestion: string, onStarted?: () => void) => {
     const question = rawQuestion.trim();
     if (!question || abortRef.current || !hydrated) return;
-    const controller = new AbortController();
-    abortRef.current = controller;
-    const id = crypto.randomUUID();
     const startsSession = sessionRef.current === null && state.messages.length > 0;
-    sessionRef.current ??= crypto.randomUUID();
+    let controller: AbortController;
+    let id: string;
+    try {
+      controller = new AbortController();
+      id = createChatId();
+      sessionRef.current ??= createChatId();
+    } catch {
+      setStartFailed(true);
+      return;
+    }
+    abortRef.current = controller;
+    setStartFailed(false);
     followBottom.current = true;
     setShowJump(false);
     setRestored(false);
@@ -88,6 +102,7 @@ export function ChatApp({ initial }: ChatAppProps) {
       if (current()) dispatch({ type: "update", id, update: apply });
     };
     try {
+      onStarted?.();
       await streamChat(question, context, {
         onMeta: (meta) => update((answer) => ({ ...answer, summary: meta.summary, traceWarn: meta.traceWarn ?? undefined, degraded: meta.degraded })),
         onTrace: (step) => update((answer) => ({ ...answer, trace: [...answer.trace, step] })),
@@ -122,6 +137,7 @@ export function ChatApp({ initial }: ChatAppProps) {
     dispatch({ type: "reset" });
     setConversationKey((key) => key + 1);
     setRestored(false);
+    setStartFailed(false);
     followBottom.current = true;
     setShowJump(false);
   }
@@ -168,6 +184,7 @@ export function ChatApp({ initial }: ChatAppProps) {
         followups={!streaming && lastAnswer?.status === "complete" ? lastAnswer.answer.followups : []}
         onSubmit={submit}
         onStop={stop}
+        startFailed={startFailed}
         streaming={streaming}
         disabled={!hydrated}
       />

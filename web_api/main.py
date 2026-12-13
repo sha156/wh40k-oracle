@@ -6,7 +6,7 @@
   GET  /wiki/{path} 只读返回 wiki 页（图鉴页 Stage 4 用）。
   GET  /healthz     存活探针。
 
-安全（Stage 5 既定）：key 只读 env（DEEPSEEK_API_KEY）；CORS 白名单；限流（见
+安全（Stage 5 既定）：key 只读 env（SUB2API_API_KEY）；CORS 白名单；限流（见
 `web_api/ratelimit.py`）；会话内存 session。启动做资产前置校验（`web_api/preflight.py`），
 缺卷在日志里吼出来并反映到 /healthz，不静默降级。
 LLM 未配置（无 key）时以 Fake 直答降级，端点仍可用于前端联调，绝不因缺 key 崩溃。
@@ -16,6 +16,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import threading
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
@@ -44,8 +45,8 @@ _ALLOWED_ORIGINS = [
         "WEB_API_CORS", "http://localhost:3000,http://127.0.0.1:3000"
     ).split(",") if o.strip()
 ]
-_PROVIDER = os.environ.get("WEB_API_LLM_PROVIDER", "DeepSeek")
-_API_KEY = os.environ.get("DEEPSEEK_API_KEY", "")
+_BASE_URL = os.environ.get("SUB2API_BASE_URL", "").strip().rstrip("/")
+_API_KEY = os.environ.get("SUB2API_API_KEY", "").strip()
 
 # ── 预热：首个 /chat 要现加载 bge-m3（CPU、GB 级），冷启动能等到超时。
 # 容器里 WEB_API_WARMUP=1 让它在后台线程提前加载，状态如实挂到 /healthz。
@@ -106,17 +107,18 @@ class ChatRequest(BaseModel):
 
 def _make_clients():
     """构造主循环 LLM + 结构化 LLM；无 key 时返回 (None, None) 触发降级。"""
-    if not _API_KEY:
+    if not (_API_KEY and _BASE_URL):
         return None, None
     from agent.llm_client import OpenAICompatLLMClient
+    from agent.openai_policy import ASTRA_MODEL
     from web_api.structurer import OpenAIStructuringLLM
-    llm = OpenAICompatLLMClient(api_key=_API_KEY, provider=_PROVIDER)
+    llm = OpenAICompatLLMClient(api_key=_API_KEY, provider="Sub2API", base_url=_BASE_URL, model=ASTRA_MODEL)
     structurer = OpenAIStructuringLLM(
-        api_key=_API_KEY, base_url=llm.base_url, model=llm.model)
+        client=llm.client, base_url=llm.base_url, model=llm.model)
     return llm, structurer
 
 
-_NO_LLM_MSG = "后端未配置 LLM（DEEPSEEK_API_KEY 缺失），暂无法生成回答。"
+_NO_LLM_MSG = "问答服务暂未配置，暂无法生成回答。"
 
 
 def _degraded_answer(question: str, message: Optional[str] = None) -> Answer:
@@ -143,13 +145,22 @@ def _run_answer(req: ChatRequest) -> Answer:
     if not retrieval_enabled():
         return _degraded_answer(
             req.question,
-            "本站为轻量部署，规则问答未启用：它依赖 bge-m3 向量检索，"
-            "实测常驻内存超过 3 GB，超出本机规格。"
-            "图鉴 / 模拟器 / 军表实验室三个页签是纯引擎计算，功能完整可用，"
-            "数值与官方 11 版一致。")
+            "本站未启用规则检索，暂时无法回答规则问题。"
+            "你仍可使用图鉴、模拟器和军表实验室。")
+    procedure_mode = os.getenv("WEB_API_PROCEDURAL_PROTOTYPE")
+    if procedure_mode == "1":
+        from web_api.procedural_rulings import procedure_scope
+
+        if scope := procedure_scope(req.question):
+            return _run_source_procedure(req, scope)
     llm, structurer = _make_clients()
     if llm is None:
         return _degraded_answer(req.question)
+    if procedure_mode == "semantic":
+        from web_api.procedure_scope import classify_procedure
+
+        if scope := classify_procedure(req.question, llm):
+            return _run_source_procedure(req, scope)
     from agent.tools import TOOLS
     from agent.public_errors import public_tool_wrapper
     recorder = TraceRecorder({name: public_tool_wrapper(name, fn) if name == "rag_search" else fn
@@ -159,6 +170,31 @@ def _run_answer(req: ChatRequest) -> Answer:
     with _SESSIONS.session(req.session_id) as session:
         result = loop.run(req.question, session=session)
     return format_answer(req.question, result, recorder, structurer)
+
+
+def _run_source_procedure(req, scope):
+    from agent.loop import AgentResult
+    from agent.public_errors import public_tool_wrapper
+    from agent.tools import rag_search
+    from web_api.procedural_rulings import derive_procedure, section_anchors, select_blocks
+
+    def search(query):
+        return rag_search(query, supporting_blocks=(section_anchors, select_blocks),
+                          required_sections=scope.required_sections)
+
+    recorder = TraceRecorder({"rag_search": public_tool_wrapper("rag_search", search)})
+    with _SESSIONS.session(req.session_id) as session:
+        evidence = recorder.wrapped_tools()["rag_search"](req.question)
+        usable = evidence.get("found") and not evidence.get("partial") and not evidence.get("error")
+        procedure = derive_procedure(scope, evidence.get("_procedural_blocks", []) if usable else [])
+        chinese = bool(re.search(r"[\u3400-\u9fff]", req.question))
+        prose = "\n\n".join(procedure.paragraphs(chinese=chinese))
+        # Preserve the same history format and bound as the standard agent loop.
+        session.append_turn("user", req.question)
+        session.history.append({"role": "assistant", "content": prose})
+        del session.history[:-12]
+    result = AgentResult(answer=prose, intent="判", tool_calls=["rag_search"], degraded=bool(procedure.missing))
+    return format_answer(req.question, result, recorder, source_procedure=True)
 
 
 def _sse(event: str, data: Any) -> str:
@@ -194,7 +230,7 @@ def healthz() -> Dict[str, Any]:
     info = preflight_summary()
     return {
         "ok": True,
-        "llm_configured": bool(_API_KEY),
+        "llm_configured": bool(_API_KEY and _BASE_URL),
         "retrieval": info["retrieval"],
         "ready": info["ready"],
         "assets": info["assets"],
@@ -334,7 +370,7 @@ _SIM_SEMAPHORE = threading.Semaphore(_SIM_MAX_CONCURRENCY)
 def simulate(req: SimulateRequest) -> SimResponse:
     """模拟器页签（Stage 4）：图鉴 canonical id 直调 P4/P5 蒙特卡洛核心。
 
-    需 DEEPSEEK_API_KEY？不需要——纯引擎计算零 LLM。失败以 ok=False + reason
+    纯引擎计算零 LLM。失败以 ok=False + reason
     结构化返回（loadout_required 附武器池），仅未知 id 走 404；并发饱和走 503。
     """
     from web_api.simulate import run_simulation
@@ -372,14 +408,14 @@ def roster_enhancements(detachment: str, faction: Optional[str] = None,
 
 
 @app.get("/roster/units/{unit_id}/weapons")
-def roster_unit_weapons(unit_id: str) -> Dict[str, Any]:
+def roster_unit_weapons(unit_id: str, profile_set: Optional[str] = None) -> Dict[str, Any]:
     """单位武器选项池（装配面板用）；未知单位 404。"""
     from web_api.roster import unit_weapon_pool
     if not DB_PATH.exists():
         raise HTTPException(status_code=503, detail="结构库未构建")
-    pool = unit_weapon_pool(DB_PATH, unit_id)
+    pool = unit_weapon_pool(DB_PATH, unit_id, profile_set)
     if pool is None:
-        raise HTTPException(status_code=404, detail="单位不存在")
+        raise HTTPException(status_code=404, detail="单位或装备档案不存在")
     return {"weaponPool": pool}
 
 
@@ -395,17 +431,15 @@ def roster_validate(req: RosterIn) -> ValidationReportOut:
 
 class RosterTextRequest(BaseModel):
     text: str = Field(min_length=1, max_length=20000)
-    factionId: Optional[str] = Field(default=None, max_length=100)
-    detachmentId: Optional[str] = Field(default=None, max_length=100)
-    size: str = Field(default="strike_force", max_length=30)
 
 
 @app.post("/roster/parse")
 def roster_parse(req: RosterTextRequest):
-    from engines.roster.parse import parse_roster
+    """仅导入黑图书馆导出的军表，阵营和规模以原表为准。"""
+    from engines.roster.black_library import parse_black_library
     if not DB_PATH.exists():
         raise HTTPException(status_code=503, detail="结构库未构建")
-    return parse_roster(DB_PATH, req.text, req.factionId, req.detachmentId, req.size)
+    return parse_black_library(DB_PATH, req.text)
 
 
 @app.post("/roster/critique", response_model=CritiqueReportOut,

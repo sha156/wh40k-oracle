@@ -22,7 +22,15 @@ export interface Detachment {
 export interface Enhancement {
   id: string;
   name: string;
+  nameZh?: string | null;
+  owner?: string;
   cost: number | null;
+}
+
+export interface Formation {
+  names: string[];
+  dp: number;
+  disposition: string | null;
 }
 
 /** 提交给后端的单位（loadout=[[武器名,数量],...]） */
@@ -33,11 +41,15 @@ export interface RosterUnitPayload {
   isWarlord: boolean;
   enhancement: string | null;
   loadout: [string, number][];
+  wargear?: [string, number][];
+  unmodeled?: [string, number][];
+  profileSet?: string;
 }
 
 export interface RosterPayload {
   factionId: string;
   detachmentId: string | null;
+  formation?: Formation;
   size: RosterSize;
   units: RosterUnitPayload[];
 }
@@ -45,11 +57,55 @@ export interface RosterPayload {
 export interface ParsedRoster {
   complete: boolean;
   roster: RosterPayload;
+  source: BlackLibrarySource | null;
   issues: { line: number; text: string; reason: string }[];
 }
 
-export function parseRoster(text: string, factionId: string, detachmentId: string | null, size: RosterSize, signal?: AbortSignal): Promise<ParsedRoster> {
-  return postJson<ParsedRoster>("/roster/parse", { text, factionId, detachmentId, size }, signal);
+interface Equipment {
+  name: string;
+  count: number;
+  matched: boolean;
+  ability?: string;
+  parts?: Equipment[];
+}
+
+export interface BlackLibraryEntry {
+  name: string;
+  points: number;
+  groups: { name: string; count: number }[];
+  equipment: Equipment[];
+  profileSource?: string;
+  enhancement: { name: string; points: number } | null;
+}
+
+export interface BlackLibrarySource {
+  name: string;
+  points: number;
+  faction: string;
+  detachment: string;
+  priceDate?: string;
+  options?: Enhancement[];
+  entries: BlackLibraryEntry[];
+}
+
+export function importNotes(source: BlackLibrarySource, roster: RosterPayload): string[] {
+  const notes: string[] = [];
+  if (source.detachment && !roster.detachmentId && !roster.formation) {
+    notes.push("未找到与原表对应的分队，请核对分队名称。");
+  }
+  const unmatched = source.entries.filter((entry, index) =>
+    entry.enhancement && !roster.units[index].enhancement).length;
+  const gear = source.entries.reduce((sum, entry) =>
+    sum + entry.equipment.flatMap(item => item.parts ?? [item]).filter(item => !item.matched).length, 0);
+  if (unmatched || gear) {
+    const items = [unmatched && `${unmatched} 项强化`, gear && `${gear} 项装备`].filter(Boolean);
+    notes.push(`${items.join("、")}未匹配，请核对标注项。`);
+  }
+  return notes;
+}
+
+export function parseRoster(text: string, signal?: AbortSignal): Promise<ParsedRoster> {
+  return postJson<ParsedRoster>("/roster/parse", { text }, signal);
 }
 
 export interface ValidationIssue {
@@ -62,6 +118,7 @@ export interface ValidationIssue {
 
 export interface ValidationReport {
   totalPoints: number;
+  unitPoints?: (number | null)[];
   limit: number;
   legal: boolean;
   issues: ValidationIssue[];
@@ -141,9 +198,11 @@ export function fetchEnhancements(
 export function fetchUnitWeapons(
   unitId: string,
   signal?: AbortSignal,
+  profileSet?: string,
 ): Promise<string[]> {
+  const query = profileSet ? `?profile_set=${encodeURIComponent(profileSet)}` : "";
   return getJson<{ weaponPool: string[] }>(
-    `/roster/units/${encodeURIComponent(unitId)}/weapons`,
+    `/roster/units/${encodeURIComponent(unitId)}/weapons${query}`,
     signal,
   ).then((d) => d.weaponPool);
 }

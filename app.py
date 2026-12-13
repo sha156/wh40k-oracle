@@ -14,6 +14,7 @@ app.py — 战锤40K规则书 RAG 问答系统
 
 from __future__ import annotations
 
+import hashlib
 import os
 import time
 import json
@@ -153,7 +154,7 @@ for _zh in TERM_ALIASES:
 from db_compile.aliases import load_alias_expansions
 
 # 语料层级（11版迁移S2）：chunk 元数据缺 edition/layer 时（旧索引）按书名回退分类
-from corpus_manifest import edition_layer_tag, load_manifest, resolve_book_metadata
+from corpus_manifest import blacklibrary_searchable, edition_layer_tag, load_manifest, resolve_book_metadata
 import core_rules_sections
 
 _CORPUS_MANIFEST = load_manifest(Path(__file__).parent / "corpus_manifest.json")
@@ -307,6 +308,11 @@ def load_resources():
 #  BM25 索引构建（从 FAISS docstore 提取 docs）
 # ══════════════════════════════════════════════
 def _eligible_source(metadata, manifest, filter_books=None):
+    if not blacklibrary_searchable(metadata):
+        return False
+    if "listing_id" in metadata:
+        if metadata.get("scope") != "general" or metadata.get("status") != "current":
+            return False
     tags = resolve_book_metadata(metadata, manifest)
     if filter_books:
         # Existing explicit book selection is the historical opt-in boundary.
@@ -314,8 +320,8 @@ def _eligible_source(metadata, manifest, filter_books=None):
     return tags.get("status") != "historical"
 
 
-@st.cache_resource(show_spinner="📚 构建关键词索引...")
-def _build_bm25(_vectorstore, manifest_json):
+@st.cache_resource(show_spinner="📚 构建关键词索引...", max_entries=2)
+def _build_bm25(_vectorstore, manifest_json, corpus_digest):
     """
     从 FAISS docstore 提取所有 Document，构建 BM25 索引。
     注意：_vectorstore 前加下划线告诉 Streamlit 不要对其做哈希。
@@ -339,9 +345,13 @@ def _build_bm25(_vectorstore, manifest_json):
 
 
 def build_bm25(_vectorstore):
-    # The reviewed manifest participates in the cache key. An exact exclusion
-    # must not reuse a retriever built before that declaration.
-    return _build_bm25(_vectorstore, json.dumps(_CORPUS_MANIFEST, sort_keys=True))
+    if _vectorstore is None:
+        return None
+    digest = hashlib.sha256()
+    for doc_id, doc in _vectorstore.docstore._dict.items():
+        record = json.dumps((doc_id, doc.metadata, doc.page_content), sort_keys=True, ensure_ascii=False)
+        digest.update(record.encode("utf-8"))
+    return _build_bm25(_vectorstore, json.dumps(_CORPUS_MANIFEST, sort_keys=True), digest.hexdigest())
 
 
 def _scoped_bm25(vectorstore, retriever, filter_books, *, eligible_source=None):
@@ -350,24 +360,22 @@ def _scoped_bm25(vectorstore, retriever, filter_books, *, eligible_source=None):
     Rebuild explicit selections from the complete docstore, since the default
     retriever deliberately contains no historical documents.
     """
-    if filter_books:
-        docs = list(vectorstore.docstore._dict.values())
-    else:
-        docs = getattr(retriever, "docs", None)
-        if docs is None:
-            stored = getattr(getattr(vectorstore, "docstore", None), "_dict", None)
-            declared_history = any(entry.get("status") == "historical"
-                                   for entry in _CORPUS_MANIFEST.get("books", {}).values())
-            if stored is None:
-                if declared_history:
-                    raise ValueError("Historical BM25 scope requires an inspectable candidate corpus")
-                return retriever  # preserve absent-declaration legacy adapters
-            docs = list(stored.values())
+    stored = getattr(getattr(vectorstore, "docstore", None), "_dict", None)
+    cached = getattr(retriever, "docs", None)
+    docs = stored.values() if stored is not None else cached
+    if docs is None:
+        if filter_books or any(entry.get("status") == "historical"
+                               for entry in _CORPUS_MANIFEST.get("books", {}).values()):
+            raise ValueError("Historical BM25 scope requires an inspectable candidate corpus")
+        return retriever
     if eligible_source is None:
         def eligible_source(metadata):
             return _eligible_source(metadata, _CORPUS_MANIFEST, filter_books)
     eligible = [doc for doc in docs if eligible_source(doc.metadata)]
-    if not filter_books and getattr(retriever, "docs", None) is not None and len(eligible) == len(docs):
+    if not filter_books and cached is not None and len(eligible) == len(cached) and all(
+        current.page_content == prior.page_content and current.metadata == prior.metadata
+        for current, prior in zip(eligible, cached)
+    ):
         return retriever
     if not eligible:
         return None
@@ -385,6 +393,25 @@ def _complete_fetch_k(vectorstore, minimum):
     count = getattr(getattr(vectorstore, "index", None), "ntotal", 0)
     docs = getattr(getattr(vectorstore, "docstore", None), "_dict", {})
     return max(minimum, count, len(docs))
+
+
+def _packet_dense(vectorstore, query, count, include):
+    """Restrict flat FAISS before scoring; LangChain's metadata filter runs afterwards."""
+    import faiss
+    import numpy as np
+
+    docs = vectorstore.docstore._dict
+    selected = {pos: docs[key] for pos, key in vectorstore.index_to_docstore_id.items()
+                if include(docs[key].metadata)}
+    if not selected:
+        return []
+    selector = faiss.IDSelectorBatch(np.fromiter(selected, dtype=np.int64))
+    vector = np.array([vectorstore._embed_query(query)], dtype=np.float32)
+    if vectorstore._normalize_L2:
+        faiss.normalize_L2(vector)
+    _, positions = vectorstore.index.search(vector, min(count, len(selected)),
+                                             params=faiss.SearchParameters(sel=selector))
+    return [selected[pos] for pos in positions[0] if pos != -1]
 
 
 # ══════════════════════════════════════════════
@@ -405,6 +432,20 @@ def _record_retrieval_failure(errors: list[str] | None, stage: str, exc: Excepti
     st.warning(f"{stage}出错: {exc}")
 
 
+def procedural_support(vectorstore, anchors, select):
+    """Bounded local lookup over the same source identities as the retrieved sections."""
+    def include(metadata):
+        if not _eligible_source(metadata, _CORPUS_MANIFEST):
+            return False
+        tags = resolve_book_metadata(metadata, _CORPUS_MANIFEST)
+        return tags.get("layer") == "rules" and str(tags.get("edition")) == "11"
+
+    return _PROCEDURAL_SECTIONS.supporting_blocks(vectorstore, include, anchors, select)
+
+
+_PROCEDURAL_SECTIONS = core_rules_sections.SectionLane()
+
+
 def hybrid_retrieve(
     query: str,
     vectorstore,
@@ -412,6 +453,8 @@ def hybrid_retrieve(
     reranker,
     filter_books: list[str] | None = None,
     errors: list[str] | None = None,
+    *,
+    required_sections=(),
 ) -> list[dict]:
     """
     混合检索流程：
@@ -436,6 +479,9 @@ def hybrid_retrieve(
     historical_declared = any(entry.get("status") == "historical"
                               for entry in _CORPUS_MANIFEST.get("books", {}).values())
     stored_docs = getattr(getattr(vectorstore, "docstore", None), "_dict", {})
+    restrict_sources = any("listing_id" in doc.metadata or not blacklibrary_searchable(doc.metadata)
+                           for doc in stored_docs.values())
+    native_selection = restrict_sources and isinstance(vectorstore, FAISS)
     historical_stored = any(doc.metadata.get("status") == "historical"
                             for doc in stored_docs.values())
     exact_layer_override = any(
@@ -443,7 +489,7 @@ def hybrid_retrieve(
             "layer", doc.metadata.get("layer")) != doc.metadata.get("layer")
         for doc in stored_docs.values()
     )
-    scoped = bool(filter_books or historical_declared or historical_stored
+    scoped = bool(restrict_sources or filter_books or historical_declared or historical_stored
                   or exact_layer_override or archived_ids)
 
     def eligible(metadata):
@@ -453,12 +499,15 @@ def hybrid_retrieve(
     # ── FAISS 检索（支持按 book 过滤）──
     faiss_docs: list[Document] = []
     try:
-        search_kwargs: dict = {"k": FAISS_TOP_K}
-        if scoped:
-            search_kwargs["fetch_k"] = _complete_fetch_k(vectorstore, max(FAISS_TOP_K * 5, 200))
-            search_kwargs["filter"] = eligible
-        retriever = vectorstore.as_retriever(search_kwargs=search_kwargs)
-        faiss_docs = retriever.invoke(query)
+        if native_selection:
+            faiss_docs = _packet_dense(vectorstore, query, FAISS_TOP_K, eligible)
+        else:
+            search_kwargs: dict = {"k": FAISS_TOP_K}
+            if scoped:
+                search_kwargs["fetch_k"] = _complete_fetch_k(vectorstore, max(FAISS_TOP_K * 5, 200))
+                search_kwargs["filter"] = eligible
+            retriever = vectorstore.as_retriever(search_kwargs=search_kwargs)
+            faiss_docs = retriever.invoke(query)
         faiss_docs = [doc for doc in faiss_docs if eligible(doc.metadata)]
     except Exception as e:
         _record_retrieval_failure(errors, "FAISS 检索", e)
@@ -485,10 +534,13 @@ def hybrid_retrieve(
             if scoped:
                 rules_filter = lambda meta: eligible(meta) and resolve_book_metadata(
                     meta, _CORPUS_MANIFEST)["layer"] == "rules"
-            rules_docs = vectorstore.similarity_search(
-                query, k=RULES_FLOOR_K,
-                fetch_k=_complete_fetch_k(vectorstore, RULES_FLOOR_FETCH_K),
-                filter=rules_filter)
+            if native_selection:
+                rules_docs = _packet_dense(vectorstore, query, RULES_FLOOR_K, rules_filter)
+            else:
+                rules_docs = vectorstore.similarity_search(
+                    query, k=RULES_FLOOR_K,
+                    fetch_k=_complete_fetch_k(vectorstore, RULES_FLOOR_FETCH_K),
+                    filter=rules_filter)
             rules_docs = [doc for doc in rules_docs if eligible(doc.metadata)]
         except Exception as e:
             _record_retrieval_failure(errors, "规则层保底检索", e)
@@ -564,7 +616,8 @@ def hybrid_retrieve(
         try:
             section_docs = _SECTION_LANE.passages(
                 raw_query, vectorstore, include_section, anchors, delivered,
-                scope=json.dumps(_CORPUS_MANIFEST, sort_keys=True, ensure_ascii=False))
+                scope=json.dumps(_CORPUS_MANIFEST, sort_keys=True, ensure_ascii=False),
+                required_sections=required_sections)
         except Exception as e:
             _record_retrieval_failure(errors, "规则章节摘录", e)
             section_docs = []
@@ -841,7 +894,7 @@ def render_sidebar(vectorstore) -> tuple[str, str, float, list[str] | None, bool
                        "或点击下方「重载索引」按钮。")
         if st.button("♻️ 重载索引（清空缓存重新加载）", use_container_width=True):
             load_resources.clear()
-            build_bm25.clear()
+            _build_bm25.clear()
             st.rerun()
 
         st.divider()

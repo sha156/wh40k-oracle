@@ -1,23 +1,29 @@
 "use client";
 
 import { LoadoutPanel } from "@/components/sim/LoadoutPanel";
-import type { Enhancement } from "@/lib/roster";
+import { OriginalOptions } from "@/components/roster/RosterImport";
+import type { BlackLibraryEntry, Enhancement } from "@/lib/roster";
 
 export interface RosterUnitState {
   uid: number;
   canonicalId: string;
   nameEn: string;
   nameZh: string | null;
+  original?: BlackLibraryEntry;
   models: number;
   isWarlord: boolean;
   enhancement: string | null;
   loadout: Record<string, number>;
+  wargear?: [string, number][];
+  unmodeled?: [string, number][];
+  profileSet?: string;
   weaponPool: string[] | null; // 懒加载
   expanded: boolean;
 }
 
 interface RosterUnitRowProps {
   unit: RosterUnitState;
+  points?: number | null;
   enhancements: Enhancement[];
   onModels: (uid: number, v: number) => void;
   onWarlord: (uid: number, v: boolean) => void;
@@ -29,6 +35,7 @@ interface RosterUnitRowProps {
 
 export function RosterUnitRow({
   unit,
+  points,
   enhancements,
   onModels,
   onWarlord,
@@ -77,10 +84,10 @@ export function RosterUnitRow({
           onChange={(e) => onEnhancement(unit.uid, e.target.value || null)}
           className="max-w-[190px] border border-[#2b423d] bg-dark px-1.5 py-0.5 text-[12px] text-bone outline-none"
         >
-          <option value="">无强化</option>
+          <option value="">{unit.original?.enhancement ? "未选强化（保留原表记录）" : "无强化"}</option>
           {enhancements.map((en) => (
-            <option key={en.id} value={en.name}>
-              {en.name}
+            <option key={en.id} value={en.name} title={en.owner}>
+              {en.nameZh ?? en.name}
               {en.cost != null ? `（${en.cost}）` : ""}
             </option>
           ))}
@@ -110,6 +117,9 @@ export function RosterUnitRow({
         </button>
       </div>
 
+      {unit.original && <div className="px-3 pb-2"><OriginalOptions entry={unit.original} points={points} /></div>}
+      {Boolean(unit.unmodeled?.length) && <p className="px-3 pb-2 text-[12px] text-gold">
+        未模拟伤害：{unit.unmodeled?.map(([name]) => name).join("、")}</p>}
       {unit.expanded ? (
         unit.weaponPool === null ? (
           <p className="border-t border-panel-line px-3 py-2 font-mono text-[11.5px] text-sage">

@@ -1,0 +1,95 @@
+{
+  "meta": {
+    "version": "v3.8",
+    "edition": 11,
+    "total": 12,
+    "scope": "Independent Custodes supplement, scored separately from v3.7",
+    "source_limitations": [
+      "The December 10, 2026 points capture establishes prices by unit count or model count only. The effective date is unknown.",
+      "The Guard card is an official public preview. Complete current cards for these eleven titles remain unverified."
+    ],
+    "points": {
+      "url": "https://40k-rules.warhammer-community.com/en/adeptus-custodes",
+      "captured_at": "2026-12-10T12:32:56.652792+00:00",
+      "sha256": "e03d32a5e623113d3d6964738f5db9461c127783f3bf45b1543ed9e56188fd37"
+    },
+    "preview": {
+      "url": "https://assets.warhammer-community.com/articles/0-2026/september/wc21-09/40k_custodessheets-sep24-sodalitysheet-xwqyj3kabp.jpg",
+      "sha256": "118b44fafc2d4b04dc5511920bea620ca57a64e29da043d51eb18a773afb523e",
+      "effective_date": null
+    }
+  },
+  "details": [
+    {
+      "id": 201, "faction": "帝皇禁军", "gold_type": "points",
+      "heading": "AQUILON TERMINATORS WITH SOLARITE POWER GAUNTLETS",
+      "question": "按 2026-12-10 官方点数快照，Aquilon Terminators with Solarite Power Gauntlets 每队几人，第几队起加价？",
+      "gold": "3 人一队，第 1 至 2 队每队 270 分，第 3 队起每队 300 分。"
+    },
+    {
+      "id": 202, "faction": "帝皇禁军", "gold_type": "points",
+      "heading": "AQUILON TERMINATORS WITH SOLARITE POWER TALONS",
+      "question": "按 2026-12-10 官方点数快照，Aquilon Terminators with Solarite Power Talons 每队人数和两档价格是多少？",
+      "gold": "3 人一队，第 1 至 2 队每队 260 分，第 3 队起每队 290 分。"
+    },
+    {
+      "id": 203, "faction": "帝皇禁军", "gold_type": "points",
+      "heading": "CALADIUS ANNIHILATOR GRAV‑TANK",
+      "question": "按 2026-12-10 官方点数快照，Caladius Annihilator Grav-Tank 的第一、第二和第三辆分别多少分？",
+      "gold": "1 辆一队，第 1 至 2 队每队 250 分，第 3 队起每队 280 分。"
+    },
+    {
+      "id": 204, "faction": "帝皇禁军", "gold_type": "points",
+      "heading": "CUSTODIAN GUARD SODALITY",
+      "question": "按 2026-12-10 官方点数快照，Custodian Guard Sodality 每队有几人，第三队和第四队各多少分？",
+      "gold": "3 人一队，第 1 至 3 队每队 230 分，第 4 队起每队 260 分。"
+    },
+    {
+      "id": 205, "faction": "帝皇禁军", "gold_type": "points",
+      "heading": "GYRFALCON JETBIKE SODALITY",
+      "question": "按 2026-12-10 官方点数快照，Gyrfalcon Jetbike Sodality 从第二队还是第三队起加价？请列出每队模型数和点数。",
+      "gold": "2 人一队，第 1 至 2 队每队 250 分，第 3 队起每队 280 分。"
+    },
+    {
+      "id": 206, "faction": "帝皇禁军", "gold_type": "points",
+      "heading": "SENTINEL GUARD SODALITY",
+      "question": "按 2026-12-10 官方点数快照，Sentinel Guard Sodality 每队几人，重复选入怎样计分？",
+      "gold": "3 人一队，第 1 至 3 队每队 230 分，第 4 队起每队 260 分。"
+    },
+    {
+      "id": 207, "faction": "帝皇禁军", "gold_type": "points",
+      "heading": "VENATARI WITH KINETIC DESTROYERS",
+      "question": "按 2026-12-10 官方点数快照，Venatari with Kinetic Destroyers 每队人数及重复选入费用是多少？",
+      "gold": "3 人一队，第 1 至 2 队每队 230 分，第 3 队起每队 255 分。"
+    },
+    {
+      "id": 208, "faction": "帝皇禁军", "gold_type": "points",
+      "heading": "VENATARI WITH VERUTUM LANCES",
+      "question": "按 2026-12-10 官方点数快照，Venatari with Verutum Lances 每队几人，第二队和第三队各多少分？",
+      "gold": "3 人一队，第 1 至 2 队每队 270 分，第 3 队起每队 300 分。"
+    },
+    {
+      "id": 209, "faction": "帝皇禁军", "gold_type": "points",
+      "heading": "PROSECUTOR SQUAD",
+      "question": "按 2026-12-10 官方点数快照，Prosecutor Squad 的四档人数和对应点数是什么？",
+      "gold": "4 人 45 分，5 人 50 分，9 人 80 分，10 人 90 分。"
+    },
+    {
+      "id": 210, "faction": "帝皇禁军", "gold_type": "points",
+      "heading": "VIGILATOR SQUAD",
+      "question": "按 2026-12-10 官方点数快照，Vigilator Squad 的四档人数和对应点数是什么？",
+      "gold": "4 人 50 分，5 人 55 分，9 人 90 分，10 人 100 分。"
+    },
+    {
+      "id": 211, "faction": "帝皇禁军", "gold_type": "points",
+      "heading": "WITCHSEEKER SQUAD",
+      "question": "按 2026-12-10 官方点数快照，Witchseeker Squad 的四档人数和对应点数是什么？",
+      "gold": "4 人 55 分，5 人 60 分，9 人 100 分，10 人 110 分。"
+    },
+    {
+      "id": 212, "faction": "帝皇禁军", "gold_type": "rule",
+      "question": "官方公开预览中 Custodian Guard Sodality 的 T、W 和 OC 分别是多少？预览能确认现行正式兵牌及生效日期吗？",
+      "gold": "官方公开预览为 T7、W5、OC3。仅凭预览无法确认现行正式兵牌或生效日期。"
+    }
+  ]
+}

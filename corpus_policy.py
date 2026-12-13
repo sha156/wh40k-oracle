@@ -6,8 +6,41 @@ refined cache back must not silently restore them to the active corpus.
 from __future__ import annotations
 
 from functools import lru_cache
+import hashlib
 import json
 from pathlib import Path
+
+
+HISTORICAL_PDFS = {
+    "faction pack adeptus custodes.pdf": "2bd44272dd4abb2c4e44b77ecb3bac55cb21d14f3be9312ee4ca2591b8112427",
+    "faction pack black templars.pdf": "9cba4d7699499c58e71062182a8eb0639f7caee7171a1e41cea9316b2c0550e2",
+    "faction pack blood angels.pdf": "75aad2a44b40db3dbc6c0fa7786d1a7c76f878f34f15aa7e69b9b80d66caeed1",
+    "faction pack dark angels.pdf": "b33b79c207d910a8e6aec4abfa8042507154e7ff17cb88d8e9a77d4c02c78bb1",
+    "faction pack deathwatch.pdf": "698b7063a71e3f10301aab1498effcb88ad2be41f3f491e24737c2abc9f988ce",
+    "faction pack orks.pdf": "2c15bcd7dde77ad2e3656175410516135f52d6874577e27769d76394f763f7d1",
+    "faction pack space wolves.pdf": "0d3424b0c258b3faa11b82b45eba709c11b3380e43bc1b24f3a66edc2bd8fc72",
+    "faction pack space-marines.pdf": "f1f96c0a3dda8dfc2d5686b4aa60e7959697651edbc51f5a344439ff6ac1a1f9",
+}
+
+
+def active_pdf_digest(path: Path) -> str | None:
+    """Separate the reviewed historical bytes from unreviewed replacements before ingest."""
+    with path.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    if digest in HISTORICAL_PDFS.values():
+        return None
+    if path.name.casefold() in HISTORICAL_PDFS:
+        raise ValueError(f"Review replacement PDF before indexing: {path.name} ({digest})")
+    return digest
+
+
+def check_incremental_sources(documents) -> None:
+    """A legacy store cannot prove a held PDF was removed by refreshing unrelated documents."""
+    for document in documents:
+        metadata = document.metadata
+        name = str(metadata.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1].casefold()
+        if name in HISTORICAL_PDFS or metadata.get("raw_pdf_sha256") in HISTORICAL_PDFS.values():
+            raise ValueError(f"Historical or unverified PDF in input index, rebuild on a copy: {name}")
 
 
 @lru_cache(maxsize=1)

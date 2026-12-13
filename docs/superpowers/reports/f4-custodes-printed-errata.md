@@ -18,14 +18,14 @@ The receipt uses mirror rows for identities and line locators. All points come f
 
 ## Reproduce on copies
 
-Run from the checkout root with the project Python 3.11 environment. The command tests the pinned F3 database SHA-256 `d676a56611e195e1b7075000e3b38ea3781fe136414c8d1a92057b0f3cda662b`. The retained rehearsal's carrier inventory is checked against that copy and the promoted F3 MFM points cache. The retained Oct 3 page provides the prior price evidence.
+Run from the checkout root with the project Python 3.11 environment. Set `WH40K_EVIDENCE_ROOT` to a local copy of the retained evidence tree containing `f3/` and `f4/`. The command tests the pinned F3 database SHA-256 `d676a56611e195e1b7075000e3b38ea3781fe136414c8d1a92057b0f3cda662b`. The retained rehearsal's carrier inventory is checked against that copy and the promoted F3 MFM points cache. The retained Oct 3 page provides the prior price evidence.
 
 ```powershell
-$Py = 'D:/Project/py/RAG/.venv/Scripts/python.exe'
-$F4 = 'D:/Project/f-scratch/f4'
+$Py = (Resolve-Path '.venv/Scripts/python.exe' -ErrorAction Stop).Path
+$F4 = Join-Path $env:WH40K_EVIDENCE_ROOT 'f4'
 $Slice = Join-Path $F4 'sliceA-20261202'
 $History = Join-Path $F4 'history-main-20261207'
-$F3 = 'D:/Project/f-scratch/f3/20261207T092658Z/installed'
+$F3 = Join-Path $env:WH40K_EVIDENCE_ROOT 'f3/20261207T092658Z/installed'
 $Work = Join-Path $F4 "printed-errata-$([guid]::NewGuid().ToString('N'))"
 $Stage = Join-Path $Work 'stage'
 New-Item -ItemType Directory -Path $Stage -ErrorAction Stop | Out-Null
@@ -55,4 +55,4 @@ The integration file is selected explicitly because it uses the retained host as
 
 ## Verification
 
-The first integration run failed all 7 cases while the command was absent. The final focused JUnit XML records **9 passed, 0 failures, 0 errors, 0 skips**. Adjacent JUnit XML records **131 passed, 0 failures, 0 errors, 0 skips** with three existing deprecation warnings. Seventeen source originals and their 17 staged copies matched their manifest hashes before and after the run. The generated receipt SHA-256 is `d7dc1b9d3ff10d6c2cf1a67b0a3c97d8bdfe6fe08646ddcc094977c87c26f5a4`. Verification artifacts are in `D:/Project/f-scratch/f4/printed-errata-20261210/`.
+The first integration run failed all 7 cases while the command was absent. The final focused JUnit XML records **9 passed, 0 failures, 0 errors, 0 skips**. Adjacent JUnit XML records **131 passed, 0 failures, 0 errors, 0 skips** with three existing deprecation warnings. Seventeen source originals and their 17 staged copies matched their manifest hashes before and after the run. The generated receipt SHA-256 is `d7dc1b9d3ff10d6c2cf1a67b0a3c97d8bdfe6fe08646ddcc094977c87c26f5a4`. Verification artifacts are under `f4/printed-errata-20261210/` in the local evidence tree.

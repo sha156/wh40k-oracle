@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { SiteHeader } from "@/components/chat/SiteHeader";
 import { CritiquePanel } from "@/components/roster/CritiquePanel";
-import { RosterImport } from "@/components/roster/RosterImport";
+import { OriginalSummary, RosterImport } from "@/components/roster/RosterImport";
 import {
   RosterUnitRow,
   type RosterUnitState,
@@ -20,27 +20,34 @@ import {
   fetchDetachments,
   fetchEnhancements,
   fetchUnitWeapons,
+  importNotes,
   postCritique,
   postValidate,
   SIZE_LABELS,
+  type BlackLibrarySource,
   type CritiqueReport,
   type Detachment,
   type Enhancement,
+  type Formation,
   type RosterPayload,
   type RosterSize,
   type ValidationReport,
 } from "@/lib/roster";
 
 
+const IMPORTED_FORMATION = "imported-formation";
+
 function toPayload(
   factionId: string,
   detachmentId: string | null,
   size: RosterSize,
   units: RosterUnitState[],
+  formation?: Formation,
 ): RosterPayload {
   return {
     factionId,
-    detachmentId,
+    detachmentId: formation ? null : detachmentId,
+    formation,
     size,
     units: units.map((u) => ({
       canonicalId: u.canonicalId,
@@ -48,6 +55,9 @@ function toPayload(
       models: u.models,
       isWarlord: u.isWarlord,
       enhancement: u.enhancement,
+      wargear: u.wargear,
+      unmodeled: u.unmodeled,
+      profileSet: u.profileSet,
       loadout: Object.entries(u.loadout)
         .filter(([, c]) => c > 0)
         .map(([w, c]) => [w, c] as [string, number]),
@@ -66,6 +76,13 @@ export default function RosterPage() {
   const [factionUnits, setFactionUnits] = useState<UnitRow[]>([]);
   const [query, setQuery] = useState("");
   const [units, setUnits] = useState<RosterUnitState[]>([]);
+  const [original, setOriginal] = useState<{ source: BlackLibrarySource; formation?: Formation } | null>(null);
+  const formation = detachmentId === IMPORTED_FORMATION ? original?.formation : undefined;
+  const imported = units.some(unit => unit.original) ? original?.source : null;
+  const payload = useMemo(() => toPayload(factionId ?? "", detachmentId, size, units, formation),
+    [factionId, detachmentId, size, units, formation]);
+  const notes = imported ? importNotes({ ...imported, entries: units.flatMap(unit => unit.original ?? []) },
+    { ...payload, units: payload.units.filter((_, index) => units[index].original) }) : [];
 
   const [validation, setValidation] = useState<{ sig: string; report: ValidationReport } | null>(null);
   // 点评带它算出时的军表签名，编制一变即视为过期（不用 effect 清）
@@ -98,7 +115,7 @@ export default function RosterPage() {
     fetchFactions(ctrl.signal)
       .then((fs) => {
         setFactions(fs);
-        if (fs[0]) setFactionId(fs[0].id);
+        if (fs[0]) setFactionId(current => current ?? fs[0].id);
       })
       .catch(onErr);
     return () => ctrl.abort();
@@ -109,17 +126,19 @@ export default function RosterPage() {
     if (!factionId) return;
     const ctrl = new AbortController();
     Promise.all([
-      fetchDetachments(factionId, ctrl.signal).then(setDetachments),
-      fetchUnits(factionId, ctrl.signal).then(setFactionUnits),
+      fetchDetachments(factionId, ctrl.signal).then(rows => { if (!ctrl.signal.aborted) setDetachments(rows); }),
+      fetchUnits(factionId, ctrl.signal).then(rows => { if (!ctrl.signal.aborted) setFactionUnits(rows); }),
     ]).catch(onErr);
     return () => ctrl.abort();
   }, [factionId, onErr]);
 
   // 换分队：拉强化清单（清空在 onChange 处理器里做，effect 只管异步取）
   useEffect(() => {
-    if (!detachmentId) return;
+    if (!detachmentId || detachmentId === IMPORTED_FORMATION) return;
     const ctrl = new AbortController();
-    fetchEnhancements(detachmentId, ctrl.signal).then(setEnhancements).catch(onErr);
+    fetchEnhancements(detachmentId, ctrl.signal).then(rows => {
+      if (!ctrl.signal.aborted) setEnhancements(rows);
+    }).catch(onErr);
     return () => ctrl.abort();
   }, [detachmentId, onErr]);
 
@@ -127,6 +146,7 @@ export default function RosterPage() {
   const selectFaction = (id: string) => {
     if (id === factionId) return;
     setUnits([]);
+    setOriginal(null);
     setDetachmentId(null);
     setEnhancements([]);
     setFactionUnits([]); // 清旧阵营单位目录，防搜索框加进跨阵营单位
@@ -142,31 +162,30 @@ export default function RosterPage() {
     setUnits((prev) => prev.map((u) => ({ ...u, enhancement: null })));
   };
 
-  // Revalidate the current composition and loadout; never show an older price as current.
-  const validationSig = useMemo(
-    () =>
-      JSON.stringify({
-        f: factionId,
-        d: detachmentId,
-        s: size,
-        u: units.map((u) => [u.canonicalId, u.models, u.isWarlord, u.enhancement, u.loadout]),
-      }),
-    [factionId, detachmentId, size, units],
-  );
-  // 点评额外依赖 loadout——单独签名，改装备后旧点评视为过期
-  const critiqueSig = useMemo(
-    () =>
-      JSON.stringify({
-        v: validationSig,
-        l: units.map((u) => [u.canonicalId, u.loadout]),
-      }),
-    [validationSig, units],
-  );
+  const importRoster = (roster: RosterPayload, source: BlackLibrarySource) => {
+    critiqueCtrl.current?.abort();
+    setCritiquing(false);
+    setCritique(null);
+    selectFaction(roster.factionId);
+    if (roster.detachmentId !== detachmentId) setEnhancements([]);
+    setSize(roster.size);
+    setDetachmentId(roster.formation ? IMPORTED_FORMATION : roster.detachmentId);
+    setQuery("");
+    setError(null);
+    setOriginal({ source, formation: roster.formation });
+    setUnits(roster.units.map((unit, index) => ({
+      ...unit, uid: uidRef.current++, nameZh: source.entries[index].name, original: source.entries[index],
+      loadout: Object.fromEntries(unit.loadout), weaponPool: null, expanded: false,
+    })));
+  };
+
+  const validationSig = JSON.stringify(payload);
+  const currentReport = units.length && validation?.sig === validationSig ? validation.report : null;
   useEffect(() => {
     if (!factionId || units.length === 0) return; // 空表不请求；显示层按 units.length 派生
     const ctrl = new AbortController();
     const t = setTimeout(() => {
-      postValidate(toPayload(factionId, detachmentId, size, units), ctrl.signal)
+      postValidate(payload, ctrl.signal)
         .then((r) => {
           if (ctrl.signal.aborted) return;
           setValidation({ sig: validationSig, report: r });
@@ -208,9 +227,9 @@ export default function RosterPage() {
     patch(uid, (u) => ({ ...u, expanded: !u.expanded }));
     const target = units.find((u) => u.uid === uid);
     if (target && !target.expanded && target.weaponPool === null) {
-      fetchUnitWeapons(target.canonicalId)
+      fetchUnitWeapons(target.canonicalId, undefined, target.profileSet)
         .then((pool) => {
-          if (mountedRef.current) patch(uid, (u) => ({ ...u, weaponPool: pool }));
+          if (mountedRef.current) patch(uid, (u) => ({ ...u, weaponPool: [...new Set(pool)] }));
         })
         .catch(onErr); // 失败留 weaponPool=null：错误横幅提示 + 折叠再展开可重试
     }
@@ -223,8 +242,8 @@ export default function RosterPage() {
     critiqueCtrl.current = ctrl;
     setCritiquing(true);
     setError(null);
-    const sig = critiqueSig;
-    postCritique(toPayload(factionId, detachmentId, size, units), ctrl.signal)
+    const sig = validationSig;
+    postCritique(payload, ctrl.signal)
       .then((report) => {
         if (!ctrl.signal.aborted) setCritique({ sig, report });
       })
@@ -287,6 +306,9 @@ export default function RosterPage() {
               className="max-w-[240px] border border-[#2b423d] bg-dark px-2 py-1 text-[13px] text-bone outline-none focus:border-tau"
             >
               <option value="">未选（强化不校验）</option>
+              {original?.formation && <option value={IMPORTED_FORMATION}>
+                原表 · {original.formation.names.length} 个分队 · {original.formation.dp} DP
+              </option>}
               {detachments.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
@@ -310,14 +332,9 @@ export default function RosterPage() {
           </label>
         </section>
 
-        {factionId && <RosterImport key={`${factionId}/${detachmentId}/${size}`} factionId={factionId} detachmentId={detachmentId} size={size}
-          onImport={roster => {
-            setSize(roster.size); setDetachmentId(roster.detachmentId);
-            setUnits(roster.units.map(u => ({ ...u, uid: uidRef.current++, nameZh: null,
-              loadout: Object.fromEntries(u.loadout), weaponPool: null, expanded: false })));
-            setValidation(null); setError(null);
-          }} />}
-        <div className="grid grid-cols-[1fr_380px] gap-4 max-tablet:grid-cols-1">
+        <RosterImport onImport={importRoster} />
+        {imported && <OriginalSummary source={imported} notes={notes} formation={formation} />}
+        <div className="grid grid-cols-[minmax(0,1fr)_380px] gap-4 max-tablet:grid-cols-1">
           {/* 左：搭表 */}
           <div>
             <div className="relative mb-3">
@@ -356,11 +373,12 @@ export default function RosterPage() {
               </div>
             ) : (
               <div className="flex flex-col gap-2">
-                {units.map((u) => (
+                {units.map((u, index) => (
                   <RosterUnitRow
                     key={u.uid}
                     unit={u}
-                    enhancements={enhancements}
+                    points={currentReport?.unitPoints?.[index]}
+                    enhancements={formation ? original?.source.options ?? [] : enhancements}
                     onModels={(uid, v) => patch(uid, (x) => ({ ...x, models: v }))}
                     onWarlord={(uid, v) => patch(uid, (x) => ({ ...x, isWarlord: v }))}
                     onEnhancement={(uid, v) =>
@@ -381,7 +399,10 @@ export default function RosterPage() {
 
           {/* 右：校验 + 点评 */}
           <div className="flex flex-col gap-3">
-            <ValidationPanel report={units.length && validation?.sig === validationSig ? validation.report : null} pending={units.length > 0 && validation?.sig !== validationSig} failed={units.length > 0 && validation?.sig !== validationSig && Boolean(error)} />
+            <ValidationPanel report={currentReport}
+              pending={units.length > 0 && validation?.sig !== validationSig}
+              failed={units.length > 0 && validation?.sig !== validationSig && Boolean(error)}
+              imported={Boolean(imported)} partialImport={Boolean(notes.length)} />
             <button
               type="button"
               onClick={runCritique}
@@ -391,7 +412,7 @@ export default function RosterPage() {
               {critiquing ? "点评解算中…" : "强度点评"}
             </button>
             <CritiquePanel
-              report={critique && critique.sig === critiqueSig ? critique.report : null}
+              report={critique && critique.sig === validationSig ? critique.report : null}
               loading={critiquing}
             />
           </div>

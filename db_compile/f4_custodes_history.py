@@ -25,7 +25,7 @@ UNPROVEN = {
 }
 
 
-def apply_history(db_path: Path) -> int:
+def apply_history(db_path: Path, *, validate_only: bool = False) -> int:
     """Record the matched-play exit of the existing Legends and unproven cards."""
     with closing(sqlite3.connect(db_path.resolve().as_uri() + "?mode=rw", uri=True)) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
@@ -46,5 +46,6 @@ def apply_history(db_path: Path) -> int:
                 decisions.append(Decision(FACTION, MATCHED_PLAY, "unit", uid, "retired",
                                           f"2026-12-03 owner ruling {ruling}",
                                           "F4 Slice B", reason, None))
-        materialize_lifecycle(conn, decisions=decisions)
+        if not validate_only:
+            materialize_lifecycle(conn, decisions=decisions)
         return len(decisions)

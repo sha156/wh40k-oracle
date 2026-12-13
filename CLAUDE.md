@@ -2,17 +2,18 @@
 
 基于本地知识库的战锤40K规则问答：PDF 规则书 → 向量化入库 → 混合检索 → LLM 生成带引用的中文回答。
 
-## Current status — 2026-12-02
+## Current status — 2026-12-13
 
 Follow the [release plan](docs/superpowers/plans/2026-10-29-finish-release-and-followups.md#status) for dependencies and exit criteria. Read the [dated checkpoints](docs/superpowers/history/claude-md-checkpoints.md), [November status snapshot](docs/superpowers/history/claude-md-status-2026-11.md) and [July data notes](docs/superpowers/history/claude-md-july-data-notes.md) for historical evidence.
 
 - R0–R9 shipped in PR #75. The F12 database pin for the October 3 inputs and reviewed Chinese projection is `ee24511401ce92bf6feebafb03de172a02a1b210ec38ea12e8332cd66ac0646d`.
-- F2's stage-only scheduler changes are merged through PR #92. The November 29 run returned 1. Acceptance requires a successful scheduled run that preserves the active assets.
-- F3's Chinese replay, stage binding and homonym fixes are merged through PR #102. Live promotion still requires an F12-bound stage and review of price, current-unit and downloads changes. The F4 Custodes lifecycle ledger (PR #103) and F13 correction code (PR #104) are merged. Live data work follows F3.
-- F5.4 completed scoped literal PDF checks. The F5.5 restore-chain fix (PR #105) is merged. Source follow-up, rehearsal and promotion remain open.
-- F10 still has verbatim single-search coverage and paraphrase citation work after PR #95. F14 bilingual weapon lookup is merged in PR #96. F7 verified recovery after the November 30 reboot. The local web port is 3001. [Docker runbook](docs/operations/docker-restart.md)
-- F8's checkpoint archive and hygiene work merged in PR #97. The plan tracks retained worktrees and unique commits, the upstream GNHF prompt and the post-F3 drift archive.
-- Data limits include the October 3 Custodes baseline, the September 30 FAISS index, four quarantined Black Library identities and unverified Ork rules and Bike weapon names. F6 found evidence for 13 of 47 reviewed historical spellings. Full current-Codex coverage remains unverified.
+- The [December integration report](docs/superpowers/reports/2026-12-13-integration.md) separates code verification, website deployment and data release. PRs #118–#121 merged. F3–F6 still have release or source requirements.
+- F2's scheduled stage-only run succeeded on December 6. F3 installed the reviewed database and caches on December 3. F6 updated SQLite and the detail cache on December 10. Keep the candidate wiki, reduced search index and December F5 projection isolated.
+- F3 filters historical evidence before ranking. Rebuild a trusted copy when an older index contains retired documents. Preserve the document and vector inventory, including reviewed exclusions. The last Unicode benchmark used unchanged v3.7 gold.
+- F4 has prices for eleven missing Custodes cards. One preview and two printed corrections have limited scope. F6 has 25 verified historical spellings and 58 open source cases. Keep unsupported identities and rule bodies out of current results.
+- F5 December v1 is a historical reproduction profile. Verify the complete source plan, logical database parity and recovery paths before any separately authorized deployment.
+- Website chat uses the configured Sub2API client only. The F10 specialist is opt-in and requires exact local passages. The roster UI accepts Black Library exports and keeps exported totals separate from dated recalculations.
+- F8 uses the [project-local GNHF launcher](docs/operations/f8-drift-archive.md). Keep the global installation unchanged. F7 verified reboot recovery. [Docker runbook](docs/operations/docker-restart.md)
 
 ## 运行方式
 

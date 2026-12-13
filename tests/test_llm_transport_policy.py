@@ -47,13 +47,58 @@ def install_transport(monkeypatch, handler):
     return clients
 
 
-def success_response():
+def success_response(model="deepseek-flash", content=None):
     return httpx.Response(200, json={
         "id": "local-test", "object": "chat.completion", "created": 0,
-        "model": "deepseek-flash", "choices": [{"index": 0,
-            "message": {"role": "assistant", "content": json.dumps(OUTPUT)},
+        "model": model, "choices": [{"index": 0,
+            "message": {"role": "assistant", "content": content or json.dumps(OUTPUT)},
             "finish_reason": "stop"}],
     })
+
+
+@pytest.mark.parametrize("key,url", [("", "https://mock.invalid/v1"), ("placeholder", "")])
+def test_site_requires_both_gateway_settings(monkeypatch, key, url):
+    from web_api import main
+
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "unused")
+    monkeypatch.setattr(main, "_API_KEY", key)
+    monkeypatch.setattr(main, "_BASE_URL", url)
+    assert main._make_clients() == (None, None)
+    assert not any(label in main._NO_LLM_MSG.lower() for label in ("deepseek", "sub2api", "astra"))
+
+
+def test_site_sends_every_stage_to_the_same_gateway_model(monkeypatch):
+    from web_api import main
+
+    requests = []
+
+    def handler(request):
+        assert str(request.url) == "https://mock.invalid/v1/chat/completions"
+        requests.append(json.loads(request.content))
+        if len(requests) > 3:
+            return success_response(model="unexpected")
+        return success_response(model="gpt-6.3-astra", content="判" if len(requests) == 1 else None)
+
+    clients = install_transport(monkeypatch, handler)
+    monkeypatch.setattr(main, "_API_KEY", "placeholder")
+    monkeypatch.setattr(main, "_BASE_URL", "https://mock.invalid/v1")
+    try:
+        agent, structurer = main._make_clients()
+        assert agent.client is structurer.client
+        assert agent.classify_intent("Check") == "判"
+        assert invoke(agent, "agent")["content"] == OUTPUT["content"]
+        assert invoke(structurer, "structurer") == OUTPUT
+        for kind, client in (("agent", agent), ("structurer", structurer)):
+            with pytest.raises(ValueError, match="Unexpected response model"):
+                invoke(client, kind)
+        assert [body["max_completion_tokens"] for body in requests] == [512, 3200, 3200, 3200, 3200]
+        for body in requests:
+            assert body["model"] == "gpt-6.3-astra" and body["reasoning_effort"] == "low"
+            assert not {"temperature", "max_tokens", "thinking"}.intersection(body)
+        assert all(body["response_format"] == {"type": "json_object"} for body in requests[1:])
+    finally:
+        for client in clients:
+            client.close()
 
 
 FAILURES = [

@@ -105,6 +105,7 @@ def assemble_attacker(
     models: Optional[int] = None,
     loadout: Optional[List[Tuple[str, int]]] = None,
     phase: Optional[str] = None,
+    *, weapon_pool: Optional[List[WeaponProfile]] = None,
 ) -> Optional[AssemblyResult]:
     """组装攻方单位。查不到单位返回 None（诚实报缺）。
 
@@ -113,7 +114,7 @@ def assemble_attacker(
     header = load_unit_header(db_path, unit_id)
     if header is None:
         return None
-    pool = load_weapon_pool(db_path, unit_id)
+    pool = load_weapon_pool(db_path, unit_id) if weapon_pool is None else weapon_pool
     tiers = parse_model_tiers(header.points_json)
     resolved_models = (models if models is not None
                        else (tiers[0]["models"] if tiers else 1))

@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import sqlite3
 from collections import OrderedDict
+from contextlib import closing
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from db_compile.lifecycle import Lifecycle, MATCHED_PLAY
+from db_compile.lifecycle import Lifecycle, MATCHED_PLAY, read_only
 from web_api.contract import (CritiqueReportOut, RosterIn, TargetScoreOut,
                               UnitAssessmentOut, ValidationIssueOut,
                               ValidationReportOut)
@@ -48,14 +49,19 @@ def _to_loadout(raw: List[List[Any]]) -> Tuple[Tuple[str, int], ...]:
 def _to_engine_roster(req: RosterIn):
     """RosterIn → engines.roster.Roster。"""
     from engines.roster import Roster, RosterUnit
+    from engines.roster.contracts import Formation
+    formation = req.formation
     units = tuple(
         RosterUnit(
             canonical_id=u.canonical_id, name_en=u.name_en, models=u.models,
             is_warlord=u.is_warlord, enhancement=u.enhancement,
-            loadout=_to_loadout(u.loadout))
+            loadout=_to_loadout(u.loadout), wargear=tuple(u.wargear), unmodeled=tuple(u.unmodeled),
+            profile_set=u.profile_set)
         for u in req.units)
     return Roster(faction_id=req.faction_id, detachment_id=req.detachment_id,
-                  size=req.size, units=units)
+                  size=req.size, units=units,
+                  formation=Formation(tuple(formation.names), formation.dp, formation.disposition)
+                  if formation else None)
 
 
 def validate_roster(db_path: Path, req: RosterIn) -> ValidationReportOut:
@@ -63,6 +69,7 @@ def validate_roster(db_path: Path, req: RosterIn) -> ValidationReportOut:
     rep = validate(db_path, _to_engine_roster(req))
     return ValidationReportOut(
         total_points=rep.total_points, limit=rep.limit, legal=rep.legal,
+        unit_points=list(rep.unit_points),
         issues=[ValidationIssueOut(code=i.code, severity=i.severity,
                                    message=i.message, anchor=i.anchor,
                                    surfaced_only=i.surfaced_only)
@@ -114,9 +121,14 @@ def list_enhancements(db_path: Path, detachment_id: str, *, game_mode: str = MAT
     return list_for_detachment(db_path, detachment_id, game_mode=game_mode, faction_id=faction_id)
 
 
-def unit_weapon_pool(db_path: Path, unit_id: str) -> Optional[List[str]]:
+def unit_weapon_pool(db_path: Path, unit_id: str, profile_set: Optional[str] = None) -> Optional[List[str]]:
     """单位武器选项池（英文权威名，装配面板用）；单位不存在返回 None。"""
     from engines.simulator.profile import load_unit_header, load_weapon_pool
+    if profile_set is not None:
+        from engines.roster.library_profiles import library_card
+        with closing(read_only(db_path)) as conn:
+            card = library_card(conn, unit_id, profile_set)
+        return [profile.name_en for profile in card.profiles()] if card else None
     if load_unit_header(db_path, unit_id) is None:
         return None
     return [w.name_en for w in load_weapon_pool(db_path, unit_id)]

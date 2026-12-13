@@ -33,6 +33,8 @@ _PINS = {
 }
 _BODY = '17672c0078821a16d583335f4e30060abb06d8541ae7bbb28ea589a97f516727'
 _PROJECTION = 'bef28bb91df6ba35710704876d1abc3451d155cec4ed6d345d49da9a351c9009'
+_QUARANTINED_PROJECTION = '9e12d9dbfbbd42e2514a5376f4a3500a7b91f26eca2d7c6c30b8393e881a8d44'
+_ENGINSEERS = {'000001396', '000000840'}
 
 
 def _read(root, name):
@@ -48,16 +50,34 @@ def _check_sidecars(root):
             raise ValueError('F3 requires a standalone SQLite snapshot without sidecars')
 
 
+def _digest(docs):
+    rows = sorted((doc.page_content, json.dumps(doc.metadata, sort_keys=True)) for doc in docs)
+    return sha256(json.dumps(rows).encode()).hexdigest()
+
+
 def _selection(docs):
     selected, receipt = select_f3_documents(docs)
     if receipt['text_sha256'] != _BODY:
         raise ValueError('F3 reviewed 2904 body changed')
     # Pin every rendered field, including the excluded metadata and active
     # records. Source IDs can repeat legitimately; canonical IDs cannot.
-    rows = sorted((d.page_content, json.dumps(d.metadata, sort_keys=True)) for d in docs)
-    if len(selected) != 1127 or sha256(json.dumps(rows).encode()).hexdigest() != _PROJECTION:
+    if len(selected) != 1126 or _digest(docs) != _QUARANTINED_PROJECTION:
         raise ValueError('F3 rendered projection drift')
     return selected, receipt
+
+
+def _verify_legacy_store(docs, selected, entries):
+    """Verify the old store separately from the corrected renderer's membership."""
+    stored = [doc for doc in entries.values() if doc.metadata.get("source") == "blacklibrary"]
+    excluded = [doc for doc in docs if doc.metadata.get("source_id") == "2904"
+                and doc.metadata.get("canonical_id") == "000000148"]
+    if len(stored) != 1127 or len(excluded) != 1 or _digest(stored + excluded) != _PROJECTION:
+        raise ValueError("F3 historical projection drift")
+    unchanged = [doc for doc in selected if doc.metadata["canonical_id"] not in _ENGINSEERS]
+    other = {key: doc for key, doc in entries.items() if doc.metadata.get("canonical_id") not in _ENGINSEERS}
+    if validate_f3_candidate(unchanged, other) != 1125:
+        raise ValueError("Unexpected Black Library delta outside the two Enginseers")
+    return len(unchanged)
 
 
 def _validate_mapping(total, mapping, entries):
@@ -96,13 +116,14 @@ def _validate(root: Path):
     store, mapping = pickle.loads(payload)
     entries = store._dict
     _validate_mapping(index.ntotal, mapping, entries)
-    matched = validate_f3_candidate(selected, entries)
+    matched = _verify_legacy_store(docs, selected, entries)
     if any(sha256(d.page_content.encode()).hexdigest() == _BODY for d in entries.values()):
         raise ValueError('F3 undated body leaked into search')
     for name in _PINS:
         _read(root, name)
     _check_sidecars(root)
-    return {'unchanged_inputs': _PINS, 'projection_sha256': _PROJECTION,
+    return {'unchanged_inputs': _PINS, 'projection_sha256': _QUARANTINED_PROJECTION,
+            'historical_projection_sha256': _PROJECTION, 'refresh_required': sorted(_ENGINSEERS),
             'projected': len(docs), 'selected': len(selected), 'matched': matched,
             'index_total': index.ntotal, 'excluded': receipt, 'history_index_uuid': None,
             'capture': captures[0]['provenance'], 'canonical_historical_lookup': card.unit_id,

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { latestRequest } from "../src/lib/latest-request.ts";
 import { parseModelCount, visibleSimulation } from "../src/lib/sim.ts";
-import { parseRoster, rosterValidationStatus } from "../src/lib/roster.ts";
+import { importNotes, parseRoster, rosterValidationStatus } from "../src/lib/roster.ts";
 
 test("unit/language selection fences an older card response and loading completion", async () => {
   const requests = latestRequest();
@@ -28,13 +28,14 @@ test("editing import text cancels its parse and cannot revive the old preview", 
   let release;
   let receivedSignal;
   globalThis.fetch = async (_url, init) => {
+    assert.deepEqual(JSON.parse(init.body), { text: "old text" });
     receivedSignal = init.signal;
     await new Promise((resolve) => { release = resolve; });
     return new Response(JSON.stringify({ complete: true, roster: { units: [{ canonicalId: "old" }] }, issues: [] }));
   };
   let preview = null;
   try {
-    const pending = parseRoster("old text", "SM", null, "strike_force", first.signal)
+    const pending = parseRoster("old text", first.signal)
       .then((result) => { if (first.isCurrent()) preview = result; });
     requests.cancel();
     release();
@@ -42,6 +43,31 @@ test("editing import text cancels its parse and cannot revive the old preview", 
     assert.equal(receivedSignal.aborted, true);
     assert.equal(preview, null);
   } finally { globalThis.fetch = original; }
+});
+
+test("unmatched Black Library options stay separate from the recalculated roster", () => {
+  const source = {
+    detachment: "第一分队,第二分队(3DP)",
+    entries: [
+      { enhancement: { name: "强化", points: 30 }, equipment: [{ matched: true }, { matched: false }] },
+      { enhancement: null, equipment: [{ matched: false }] },
+    ],
+  };
+  const roster = { detachmentId: null, units: [{ enhancement: null }, { enhancement: null }] };
+  const notes = importNotes(source, roster);
+  assert.equal(notes.length, 2);
+  assert.match(notes[1], /1 项强化、2 项装备/);
+  assert.deepEqual(importNotes({ detachment: "甲,乙", entries: [
+    { enhancement: { name: "强化" }, equipment: [{ matched: true, ability: "Vexilla" },
+      { matched: false, parts: [{ matched: false }, { matched: true }] }] },
+  ] }, { formation: { names: ["A", "B"] }, units: [{ enhancement: "Verified" }] }),
+  ["1 项装备未匹配，请核对标注项。"]);
+  assert.deepEqual(importNotes({ detachment: "", entries: [
+    { enhancement: null, equipment: [{ matched: true, parts: [{ matched: true }, { matched: true }] }] },
+  ] }, { units: [{}] }), []);
+  assert.deepEqual(importNotes({ detachment: "第一分队", entries: [
+    { enhancement: { name: "强化", points: 30 }, equipment: [{ matched: true }] },
+  ] }, { detachmentId: "one", units: [{ enhancement: "Matched" }] }), []);
 });
 
 test("damage results cannot follow changed units, phase, models or options", () => {
