@@ -134,13 +134,24 @@ def test_ordinary_query_is_left_to_ranked_retrieval(retrieval_app, monkeypatch):
 
 def test_target_sequence_respects_explicit_book_scope(retrieval_app):
     _, vectorstore, reranker, _ = retrieval_app.load_resources()
-    book = "Faction Pack Space-Marines"
+    book = "Faction Pack Adeptus Titanicus"
     passages = retrieval_app.hybrid_retrieve(
         "核心规则中射击时需要先声明目标吗？", vectorstore,
         retrieval_app.build_bm25(vectorstore), reranker, filter_books=[book],
     )
     assert passages and {p["book"] for p in passages} == {book}
     assert not _excerpt_keys(passages)
+
+
+def test_explicit_book_cannot_restore_retired_target_sequence_sources(retrieval_app):
+    _, vectorstore, reranker, _ = retrieval_app.load_resources()
+    errors = []
+    passages = retrieval_app.hybrid_retrieve(
+        "核心规则中射击时需要先声明目标吗？", vectorstore,
+        retrieval_app.build_bm25(vectorstore), reranker,
+        filter_books=["Faction Pack Space-Marines"], errors=errors,
+    )
+    assert not errors and passages == []
 
 
 # ── Synthetic rulebook: no real assets, no embedding model ──

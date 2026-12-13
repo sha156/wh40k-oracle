@@ -391,7 +391,13 @@ def render_unit(conn, uid: str, faction_zh: str,
                  if isinstance(it.get("cost"), int) and not is_historical}
     from db_compile.source_reconcile import unit_sources
     reviewed_sources = unit_sources(conn, uid)
-    default_source = "官方结构库 db/wh40k.sqlite（Wahapedia 11版镜像 + MFM 官方点数）"
+    default_source = "结构库 db/wh40k.sqlite（合并资料，MFM 仅用于点数）"
+    profile_version = ""
+    if not reviewed_sources and not is_enginseer(uid):
+        from db_compile.mirror_profiles import profile_export_date
+        exported = profile_export_date(conn, uid)
+        if exported:
+            profile_version = f"Wahapedia 第10版历史英文属性和装备，镜像更新日 {exported}，完整现行兵牌未核实"
     if is_enginseer(uid) and not reviewed_sources:
         from db_compile.tool_provenance import body_sources
         default_source = "结构库 db/wh40k.sqlite（英文技能：abilities；MFM 仅用于点数）"
@@ -411,6 +417,7 @@ def render_unit(conn, uid: str, faction_zh: str,
             "points": "historical / unmatched" if is_historical else ("MFM {}".format(fetched) if fetched else ""),
             "source": "official-db",
             "rules": u["version"] if reviewed_sources else "",
+            "historical_profiles": profile_version,
         }.items() if v},
         sources=([{"book": s.get("title") or s["url"], "pages": [s["page"]]}
                   for s in reviewed_sources] or

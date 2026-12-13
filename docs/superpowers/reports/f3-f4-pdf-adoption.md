@@ -119,6 +119,16 @@ The local packet contains `verification.json` and `focused.xml`. See the [F3 wik
 
 ## Approved staging on copies
 
+### December 13 review
+
+Row 17 records the source decision for the original packet. The December 9 Chaos Knights revision supersedes the reviewed Darkflame Lance excerpt on English page 26 and Chinese page 8. The new pages are 27 and 9 respectively. `snapshot_documents` returns the unchanged packet for inspection. `select_documents` moves the two old excerpts to history before ranking and preserves the separate Storm of Darkness excerpt. The new pages need their own review.
+
+Row 01 retains the printed corrections and their original PDF dates. The English and Chinese update logs corroborate the two corrections on October 23, 2026. That date identifies a log entry. The complete current records needed to apply the corrections are still missing.
+
+Only the two language versions of row 42 page 1 qualify for general retrieval. The December English review covers 906 pages in twenty packs. Of 465 pages retained for review, 355 have an exact extracted-text match in the packet's source PDFs and 110 need a fresh comparison. The remaining 441 pages comprise 420 Legends pages, twenty covers and one image. A text match alone cannot extend the scope of an approved excerpt.
+
+### Original packet
+
 The stage verifies the pinned decision packet and all 139 retained PDF bodies, then materializes a new standalone corpus under the scratch directory. Each listing records its disposition, archived old and new sources and locale-specific output counts. The archive preserves the PDF bytes, original scope and printed version or effective date where available. The original page diffs remain alongside the decisions. Default keyword search selects only general rules in the requested language. Historical Packs, Legends, Imperial Armour, matched-play excerpts, errata, points, previews and each event mode require explicit selection before BM25 scoring. Querying an event mode selects that mode alone.
 
 | Search scope | EN | ZH |

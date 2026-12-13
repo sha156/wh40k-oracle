@@ -6,6 +6,11 @@ from pathlib import Path
 
 import pytest
 
+from agent import tools
+from agent.llm_client import _render_loop_message
+from agent.loop import _evidence_facts
+from db_compile.entity_resolver import EntityResolver
+from db_compile.tool_provenance import public_profile_preview
 from scripts import stage_f3_f4_prices as prices
 from scripts.qa_bench import load_questions
 from scripts.stage_f3_f4_source_adoption import CORPUS, MANIFEST, SCOPES, query, select_documents
@@ -48,6 +53,35 @@ def test_custodes_supplement_matches_all_missing_price_schedules(root):
     assert verified == {*range(33, 37), 41, 42, 51, 52, 57, 58, 63, 64, *range(75, 79), *range(86, 98)}
 
 
+def test_custodes_schedules_reach_the_prompt_and_fallback(root, tmp_path):
+    folder, _, pin = prices.PINS["points"]
+    source = root / "finish-20261212/continue-f5-set/run-integrated-01" / folder / "wh40k.sqlite"
+    database = tmp_path / "december.sqlite"
+    database.write_bytes(prices.verified_bytes(source, pin))
+    resolver = EntityResolver(db_path=database, terms_path=tmp_path / "terms.json")
+    pages, _ = prices.snapshot(root, root / "f4/source-adoption-20261210/approved-stage-v1", "points")
+    rows = pages["adeptus-custodes"]["rows"]
+    for case in json.loads(SUPPLEMENT.read_bytes())["details"][:-1]:
+        title = case["heading"].replace("‑", "-")
+        query = case["question"].split("，", 1)[1][:len(title)]
+        assert query.upper() == title
+        expected = [(row["tier"], row["models"], row["cost"]) for row in rows if row["unit"] == case["heading"]]
+        assert expected
+        for tool, result in [
+            ("calc_points", tools.calc_points([query], db_path=database, resolver=resolver)),
+            ("get_datasheet", tools.get_datasheet(query, db_path=database, resolver=resolver)),
+            ("get_entity", tools.get_entity(query, wiki_root=tmp_path / "wiki", resolver=resolver)),
+        ]:
+            wire = _render_loop_message({"role": "tool", "name": tool, "content": result})
+            payload = json.loads(wire["content"].split("\n", 1)[1])
+            record = payload["units"][0] if tool == "calc_points" else payload
+            assert record["points_only"] and record["unit_id"] is None and record["effective_date"] is None
+            assert [(row["tier"], row["models"], row["cost"]) for row in record["official_prices"]] == expected
+            facts = _evidence_facts(tool, result)
+            for tier, models, cost in expected:
+                assert any(tier in fact and models in fact and f"官方点数 {cost}" in fact for fact in facts)
+
+
 def test_custodes_supplement_preview_cannot_claim_current_rules(root, tmp_path):
     source = root / "f4/source-adoption-20261210/guard-preview"
     for filename, pin in SOURCES.values():
@@ -59,6 +93,11 @@ def test_custodes_supplement_preview_cannot_claim_current_rules(root, tmp_path):
     assert not receipt["ready_to_apply"] and receipt["effective_date"] is None
     assert receipt["title"] in item["question"] and item["gold_type"] == "rule"
     profile = receipt["card"]["profile"]
+    preview = public_profile_preview(receipt["title"], "adeptus-custodes")
+    assert preview["profile"] == profile and preview["effective_date"] is None
+    assert preview["source"]["url"] == PREVIEW and preview["source"]["sha256"] == SOURCES["preview"][1]
+    assert preview["source"]["article"] == receipt["card"]["article"]
+    assert f'"datePublished":"{preview["source"]["date"]}"' in (tmp_path / SOURCES["article"][0]).read_text("utf8")
     assert item["gold"] == (f"官方公开预览为 T{profile['T']}、W{profile['W']}、OC{profile['OC']}。"
                             "仅凭预览无法确认现行正式兵牌或生效日期。")
 

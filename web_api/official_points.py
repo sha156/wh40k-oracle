@@ -6,6 +6,7 @@ import re
 import sqlite3
 from urllib.parse import quote, unquote
 
+from db_compile import custodes_prices
 from db_compile.lifecycle import Lifecycle
 
 
@@ -28,6 +29,19 @@ def _legacy_selector(name):
     return re.fullmatch(r"(.+)\s*[（(]\s*([a-z0-9]+(?:-[a-z0-9]+)*)\s*[)）]", name, re.I)
 
 
+def _title_rows(ledger, name, *, literal=False):
+    title = name.casefold()
+    exact = [row for row in ledger if row["unit_name"].casefold() == title]
+    if exact or literal or not any(char in title for char in "-‐‑"):
+        return exact
+    hyphens = str.maketrans("‐‑", "--")
+    normalized = title.translate(hyphens)
+    matches = [row for row in ledger if row["unit_name"].casefold().translate(hyphens) == normalized]
+    if len({row["unit_name"].casefold() for row in matches}) > 1:
+        raise PriceSelectorError("Multiple ledger titles differ only by hyphen. Use the exact source title.")
+    return matches
+
+
 def _decode_selector_name(encoded):
     try:
         name = unquote(encoded, encoding="utf-8", errors="strict")
@@ -40,6 +54,19 @@ def _decode_selector_name(encoded):
     return name
 
 
+def _current_unit_rows(conn, ledger):
+    policy = Lifecycle(conn)
+    if not policy.has_decisions("unit"):
+        return ledger
+    from db_compile.mfm_context import canonical_price_slug
+    identities = {}
+    for uid, faction, name_en, keywords in conn.execute("SELECT id,faction_id,name_en,keywords_json FROM units"):
+        identity = (canonical_price_slug(faction, keywords), name_en.casefold())
+        identities.setdefault(identity, set()).add(policy.current(faction, "unit", uid))
+    return [row for row in ledger if identities.get(
+        (row["faction_slug"], row["unit_name"].casefold())) != {False}]
+
+
 def browse(db_path, query="", offset=0, limit=50):
     with closing(sqlite3.connect(f"file:{Path(db_path).resolve().as_posix()}?mode=ro", uri=True)) as conn:
         conn.row_factory = sqlite3.Row
@@ -47,7 +74,11 @@ def browse(db_path, query="", offset=0, limit=50):
             raise ValueError("官方完整点数快照尚未同步")
         query = query.strip().casefold()
         rows = [dict(r) for r in conn.execute("SELECT * FROM official_mfm_points ORDER BY faction_slug,ordinal")]
-        matches = [r for r in rows if not query or query in (r["unit_name"] + " " + r["models"] + " " + r["faction_slug"]).casefold()]
+        if query in custodes_prices.HEADINGS:
+            ledger = _current_unit_rows(conn, [row for row in rows if row["kind"] == "unit"])
+            matches = [] if _title_rows(ledger, query) else custodes_prices.localized_rows(conn, ledger, query)
+        else:
+            matches = [r for r in rows if not query or query in (r["unit_name"] + " " + r["models"] + " " + r["faction_slug"]).casefold()]
         return {"total": len(matches), "sourceRows": len(rows), "offset": offset,
                 "fetchedAt": rows[0]["fetched_at"] if rows else None,
                 "rows": matches[offset:offset + limit]}
@@ -98,28 +129,24 @@ def exact_unit(db_path, name, *, faction_slug=None):
             raise ValueError("官方完整点数快照尚未同步")
         ledger = [dict(r) for r in conn.execute(
             "SELECT * FROM official_mfm_points WHERE kind='unit' ORDER BY faction_slug,ordinal")]
-        policy = Lifecycle(conn)
-        if policy.has_decisions("unit"):
-            from db_compile.mfm_context import canonical_price_slug
-            identities = {}
-            for uid, faction, name_en, keywords in conn.execute(
-                "SELECT id,faction_id,name_en,keywords_json FROM units"
-            ):
-                identity = (canonical_price_slug(faction, keywords), name_en.casefold())
-                identities.setdefault(identity, set()).add(policy.current(faction, "unit", uid))
-            ledger = [r for r in ledger if identities.get(
-                (r["faction_slug"], r["unit_name"].casefold())) != {False}]
-    rows = [r for r in ledger if r["unit_name"].casefold() == name.casefold()]
+        ledger = _current_unit_rows(conn, ledger)
+        localized = not explicit and name in custodes_prices.HEADINGS
+        rows = _title_rows(ledger, name, literal=explicit)
+        if localized:
+            if rows or faction_slug not in (None, custodes_prices.FACTION):
+                raise PriceSelectorError("Conflicting source for the Chinese price heading")
+            rows = custodes_prices.localized_rows(conn, ledger, name)
+            if not rows:
+                raise PriceSelectorError("中文点数表名称与本地点数版本或单位身份不匹配，请核对英文全名。")
     if faction_slug is None and not literal:
         qualified = _legacy_selector(name)
         if qualified:
             base, slug = qualified[1].strip(), qualified[2].casefold()
-            qualified_rows = [r for r in ledger if r["unit_name"].casefold() == base.casefold()
-                              and r["faction_slug"] == slug]
+            base_rows = _title_rows(ledger, base)
+            qualified_rows = [r for r in base_rows if r["faction_slug"] == slug]
             # Full-width parentheses must not bypass the same collision guard.
-            literal_rows = [r for r in ledger if r["unit_name"].casefold() in {
-                name.casefold(), "{} ({})".format(base, slug).casefold()}]
-            if literal_rows and qualified_rows:
+            if qualified_rows and (rows or _title_rows(ledger, f"{base} ({slug})")
+                                   or _title_rows(ledger, f"{base}（{slug}）")):
                 raise PriceSelectorError(
                     "Ambiguous legacy price selector; use @mfm:slug:escaped-name "
                     "for exact source intent or @literal:escaped-name for the full literal name")
@@ -127,8 +154,7 @@ def exact_unit(db_path, name, *, faction_slug=None):
                 # Recognizable legacy source intent must not become a fuzzy
                 # canonical query when that particular source has no such unit.
                 from db_compile.mfm import MFM_SLUG_TO_FACTION
-                if not qualified_rows and (slug in MFM_SLUG_TO_FACTION or any(
-                        r["unit_name"].casefold() == base.casefold() for r in ledger)):
+                if not qualified_rows and (slug in MFM_SLUG_TO_FACTION or base_rows):
                     raise PriceSelectorError("Legacy price selector has no matching local source identity")
                 name, faction_slug, rows = base, slug, qualified_rows
     if faction_slug is not None:
@@ -162,7 +188,10 @@ def exact_unit(db_path, name, *, faction_slug=None):
     note = "点数源抓取时间：" + captures + "。 " + scope
     if ambiguous:
         note += " 同名跨来源阵营，价格相同也不表示同一身份；请用 candidates.query 精确选择来源阵营。"
+    if localized:
+        sources.append(custodes_prices.heading_source(name))
     return {"unit_id": None, "name_en": rows[0]["unit_name"],
+            **({"name_zh": name} if localized else {}),
             "faction_slug": None if ambiguous else candidates[0]["faction_slug"],
             "points": None if ambiguous else candidates[0]["points"],
             # Scope/capture qualifiers precede bulk tiers in bounded digests.

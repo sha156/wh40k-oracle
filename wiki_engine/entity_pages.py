@@ -31,6 +31,7 @@ CLI：python -m wiki_engine entities
 from __future__ import annotations
 
 import glob
+import hashlib
 import json
 import re
 import sqlite3
@@ -47,7 +48,7 @@ from wiki_engine.models import (GENERATED_MD_NAMES, WikiPage, WikiPageFrontmatte
                                 slugify, synthetic_detachment_id)
 
 PAYLOAD_DIR = Path("dsl_payloads")
-SOURCE_NOTE = "官方结构库 db/wh40k.sqlite（Wahapedia 11 版镜像）"
+SOURCE_NOTE = "结构库 db/wh40k.sqlite（合并资料，版本须按条目核对）"
 # 伪容器：strat.detachment 里混着的一个非分队值，剔除（实测唯一一个）
 _PSEUDO_CONTAINERS = {"Army Rules"}
 
@@ -107,6 +108,21 @@ def _title(name_zh: Optional[str], name_en: Optional[str]) -> str:
 
 # ── 渲染：战略 ─────────────────────────────────────────────────────
 
+def _stratagem_revision(row):
+    if (row["id"] != "000009758007" or _row_get(row, "faction") != "AoI"
+            or row["name_en"] != "ENSNARING TRAP" or row["detachment"] != "Veiled Blade Elimination Force"):
+        return None
+    text_hash = hashlib.sha256((row["text_zh"] or "").encode("utf-8")).hexdigest()
+    if text_hash != "8658bab38263659da1202952c436c9aa404188fd6366dcb76cad780b52cbb0db":
+        return None
+    return {
+        "book": "Faction Pack: Imperial Agents", "pages": [3],
+        "url": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_imperial_agents-a078mjjkhs-7aqwf9mpbr.pdf",
+        "sha256": "bd0f7b9e73336fe21f77afd3fe39f690cf77b7d37b1942d91fe852c83e3cef31",
+        "version": "1.4", "scope": "stratagem_text", "date": "2026-12-09", "date_kind": "matched_play_start",
+    }
+
+
 def render_stratagem(row: sqlite3.Row, faction_zh: str,
                      zh_names: Dict[str, Dict[str, str]],
                      det_zh: Optional[Dict[str, str]] = None
@@ -147,13 +163,16 @@ def render_stratagem(row: sqlite3.Row, faction_zh: str,
               "> 本条战略的官方文本没有采用 WHEN / TARGET / EFFECT 的标准排版，"
               "此处原样保留，未做拆分。", "", md or "（源文本未提供）", ""]
 
+    revision = _stratagem_revision(row)
     fm = WikiPageFrontmatter(
         id=str(row["id"]), name_zh=name_zh, name_en=name_en,
         aliases=_superseded_zh(name_en, row["name_zh"], strat_names),
         faction=faction_zh, type="stratagem",
         detachment=container, cp=cp, phase=phase,
         stratagem_type=stype or "",
-        sources=[{"book": SOURCE_NOTE}], updated="2026-07-26",
+        sources=[revision or {"book": SOURCE_NOTE}],
+        version={"rules": f"v{revision['version']} · {revision['date']}"} if revision else None,
+        updated=revision["date"] if revision else "2026-07-26",
     )
     fm.generate_tags()
     return WikiPage(fm=fm, body=escape_table_pipes("\n".join(L).rstrip() + "\n")), warns

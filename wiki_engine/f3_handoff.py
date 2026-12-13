@@ -107,7 +107,7 @@ def _stage_handoff(baseline: Path, db: Path, refined: Path, workspace: Path) -> 
         directory = f'factions/{faction}/enhancements'
         old, new = f'{directory}/{old_slug}.md', f'{directory}/{new_slug}.md'
         original = _entity(read_registered(baseline, hashes, old), identity, 'enhancement', faction, old)
-        _entity(read_registered(baseline, hashes, new), identity, 'enhancement', faction, new)
+        released = _entity(read_registered(baseline, hashes, new), identity, 'enhancement', faction, new)
         current = read_registered(entities, entity_hashes, new)
         page = _entity(current, identity, 'enhancement', faction, new)
         archived = read_registered(entities, entity_hashes, old)
@@ -116,7 +116,8 @@ def _stage_handoff(baseline: Path, db: Path, refined: Path, workspace: Path) -> 
         if archived != expected:
             raise ValueError(f'The entity generator did not produce the reviewed redirect for {old}')
         write_page(old, archived)
-        write_page(new, current)
+        page.fm.sources = released.fm.sources
+        write_page(new, page.to_markdown())
 
     for identity, slug in WORLD_EATERS:
         rel = f'factions/吞世者/units/{slug}.md'

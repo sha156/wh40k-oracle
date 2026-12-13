@@ -56,10 +56,13 @@ def test_all_dispositions_reconcile_to_actual_document_effect(bundle, manifest):
     assert counts["pdfs_with_query_documents"] == 51
     assert counts["documents"] == 754 and counts["listings_with_documents"] == 28
     assert counts["current_cards_inserted"] == 0 and counts["blocked_current_carriers"] == 2
-    selected = [doc for scope in adoption.SCOPES for locale in adoption.LANGUAGES
-                for doc in adoption.select_documents(bundle, locale, scope)]
+    selected = adoption.snapshot_documents(bundle)
     totals = Counter(doc["metadata"]["scope"] for doc in selected)
     assert totals == counts["documents_by_scope"] and sum(totals.values()) == 754
+    effective = [doc for scope in adoption.SCOPES for locale in adoption.LANGUAGES
+                 for doc in adoption.select_documents(bundle, locale, scope)]
+    assert Counter(doc["page_content"] for doc in effective) == Counter(doc["page_content"] for doc in selected)
+    assert Counter(doc["metadata"]["scope"] for doc in effective) == totals + Counter(history=2, matched_play=-2)
     for key, row in manifest["listings"].items():
         docs = Counter(f"{m['scope']}:{m['locale']}" for d in selected
                        if (m := d["metadata"])["listing_id"] == key)
@@ -206,3 +209,43 @@ def test_query_rejects_corpus_drift(bundle, tmp_path):
     (tmp_path / adoption.CORPUS).write_bytes(b"{}\n")
     with pytest.raises(ValueError, match="hash mismatch"):
         adoption.query(tmp_path, "disembark", "en")
+
+
+@pytest.mark.parametrize("locale,original,moved,unaffected", [("en", 26, 27, 25), ("zh", 8, 9, 7)])
+def test_december_supersession_preserves_history_and_adjacent_claim(bundle, locale, original, moved, unaffected):
+    active, = adoption.select_documents(bundle, locale, "matched_play", "17")
+    assert active["metadata"]["page"] == unaffected
+    assert active["metadata"]["status"] == "current"
+    retired, = adoption.select_documents(bundle, locale, "history", "17")
+    meta = retired["metadata"]
+    assert (meta["status"], meta["page"], meta["superseding_page"]) == ("historical", original, moved)
+    assert meta["effective_date"] == "2026-08-26" and meta["superseded_on"] == "2026-12-09"
+    heading = retired["page_content"].splitlines()[0]
+    assert adoption.query(bundle, heading, locale, "history", "17") == [retired]
+    assert retired not in adoption.query(bundle, heading, locale, "matched_play", "17")
+    assert not adoption.select_documents(bundle, locale, "general", "17")
+    prior, = [row for row in adoption.snapshot_documents(bundle)
+              if row["metadata"]["listing_id"] == "17" and row["metadata"]["locale"] == locale
+              and row["metadata"]["page"] == original]
+    assert prior["metadata"]["scope"] == "matched_play" and prior["page_content"] == retired["page_content"]
+    with pytest.raises(ValueError, match="superseded excerpt"):
+        adoption._apply_supersession({**prior, "page_content": prior["page_content"] + "!"})
+
+
+@pytest.mark.parametrize("locale", ["en", "zh"])
+def test_printed_corrections_keep_separate_update_log_dates(bundle, locale):
+    documents = adoption.select_documents(bundle, locale, "errata", "01")
+    corroborated = [doc for doc in documents if "corroboration" in doc["metadata"]]
+    assert len(corroborated) == 2
+    for doc in corroborated:
+        meta = doc["metadata"]
+        notice = meta["corroboration"]
+        assert meta["page"] == 1 and meta["revision"] == "1.0" and meta["effective_date"] is None
+        assert notice["version"] == "1.6" and notice["date"] == "2026-10-23"
+        assert notice["date_kind"] == "update_log_entry" and not notice["current_card_verified"]
+        assert notice["url"].endswith(f"/{locale}/adeptus-custodes/updates")
+        assert (meta["sha256"], notice["sha256"]) == adoption.CUSTODES_NOTICES[locale]
+        with pytest.raises(ValueError, match="Unreviewed Custodes"):
+            adoption._custodes_notice({**doc, "page_content": "unreviewed"})
+    assert len(documents) == (3 if locale == "en" else 2)
+    assert all("corroboration" not in item["metadata"] for item in adoption.snapshot_documents(bundle))

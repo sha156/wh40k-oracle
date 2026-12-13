@@ -1,4 +1,8 @@
 """Failed synthesis must not turn a points snapshot into a stat citation."""
+from copy import deepcopy
+
+import pytest
+
 from agent.loop import AgentLoop
 
 
@@ -63,7 +67,7 @@ def test_web_cites_bind_the_amendment_to_the_matching_field_not_the_mfm():
     assert amended.page == 7 and 'T 5' in amended.section and 'v1.3' in amended.section
     assert '匹配赛起始日 2026-09-30' in amended.section and '2026-11-29' not in amended.section
     assert not any(c.book == 'Unrecorded' for c in cites)
-    assert [c.section for c in cites if c.book == 'Munitorum Field Manual'] == ['官方当前点数']
+    assert [c.section for c in cites if c.book == 'Munitorum Field Manual'] == ['官方点数快照 · 抓取日 2026-11-29']
 
     # Neither an old stat nor an unverified model source should acquire this amendment.
     evidence['datasheet']['models'] = [{'m': '8"', 't': '4'}]
@@ -71,3 +75,173 @@ def test_web_cites_bind_the_amendment_to_the_matching_field_not_the_mfm():
     assert not any(c.book == change['name'] for c in previous)
     evidence['body_sources'] = []
     assert not any(c.book == 'Wahapedia' for c in format_answer('出处？', result, recorder).cites)
+
+
+@pytest.fixture
+def card():
+    return {
+        'found': True, 'source_scope': '仅限结构库，尚未核实版本。',
+        'body_sources': [{'name': 'Mirror', 'scope': 'historical_profiles', 'status': 'historical',
+                          'date_kind': 'mirror_export_update', 'date': '2026-06-13'}],
+        'datasheet': {'name_en': 'Example', 'faction': 'Alpha', 'points_min': 80,
+                      'models': [{'name': 'Leader', 'w': '3', 'invuln': '4'}],
+                      'keywords': ['Walker', 'FRAME'],
+                      'weapons': [
+                          {'name': 'Example – normal', 'name_zh': '示例（标准）', 'kind': 'ranged',
+                           'bs_ws': '3', 's': '4', 'ap': '0'},
+                          {'name': 'Example – boosted', 'name_zh': '示例（增强）', 'kind': 'ranged',
+                           'bs_ws': '3+', 's': '5', 'ap': '-1'},
+                          {'name': 'Melee example', 'kind': 'melee', 'bs_ws': '4', 's': '6', 'ap': '-2'}]},
+        'abilities': [{'name_en': 'Signal', 'text': 'Once per turn.<br>Exclude <b>Leaders</b> &amp; vehicles.'},
+                      {'name_en': 'Backup', 'name_zh': '武器技能-后备', 'text': 'Only in reserve.'}],
+        'datasheet_zh': {'能力': [{'name': '无对应', 'contentHtml': 'Do not use.'}]},
+    }
+
+
+def recover_card(card, question):
+    original = deepcopy(card)
+    result = AgentLoop(FailedSynthesis(), tools={'get_datasheet': lambda name_or_id: card}).run(question)
+    assert result.degraded and card == original
+    assert card['source_scope'] in result.answer and 'Do not use.' not in result.answer
+    return result.answer
+
+
+@pytest.mark.parametrize('question', ['有哪些技能？', 'What are its abilities?', '有什么效果？'])
+def test_recovery_includes_whole_canonical_rules_without_profile_dates(card, question):
+    answer = recover_card(card, question)
+    line = next(line for line in answer.splitlines() if 'Signal' in line)
+    assert 'Once per turn. Exclude Leaders & vehicles.' in line
+    assert '2026-06-13' not in line and '结构库' in line and 'Alpha' in line
+    assert 'Only in reserve.' in answer and 'Melee example' not in answer
+
+
+def test_recovery_keeps_named_ability_ahead_of_long_unrelated_entries(card):
+    card['abilities'][0]['text'] = 'A' * 5000
+    answer = recover_card(card, '「后备」给单位的远程武器加了哪个词条？')
+    assert 'Backup' in answer and 'Only in reserve.' in answer
+    assert 'AAAA' not in answer and 'Melee example' not in answer
+    overview = recover_card(card, '技能有哪些？')
+    assert 'Signal' in overview and 'AAAA' not in overview and '未展开' in overview
+
+
+@pytest.mark.parametrize('question', ['有哪些关键词？', 'List the unit keywords.'])
+def test_recovery_lists_unit_keywords_without_inferring_abilities(card, question):
+    answer = recover_card(card, question)
+    line = next(line for line in answer.splitlines() if 'FRAME' in line)
+    assert 'Walker' in line and '2026-06-13' not in line and 'Signal' not in answer
+
+
+def test_recovery_preserves_profile_modes_and_scope(card):
+    answer = recover_card(card, '示例有几种射击模式？')
+    assert '示例（标准）' in answer and '示例（增强）' in answer
+    assert 'S 4 / AP 0' in answer and 'S 5 / AP -1' in answer and 'Melee example' not in answer
+    assert 'BS 3++' not in answer and 'BS 3+' in answer
+    melee = recover_card(card, 'WS 和 AP 是多少？')
+    assert 'Melee example' in melee and 'WS 4+' in melee and '示例（标准）' not in melee
+    profiles = recover_card(card, 'What are its S and AP?')
+    assert 'Melee example' in profiles and '示例（增强）' in profiles
+
+
+@pytest.mark.parametrize('value, expected', [('4', '4+'), ('5+', '5+'), ('4*', '4*'), ('-', None)])
+def test_recovery_displays_recorded_invulnerable_save_once(card, value, expected):
+    card['datasheet']['models'][0]['invuln'] = value
+    answer = recover_card(card, '特殊保护是多少？')
+    if expected:
+        assert '特殊保护 ' + expected in answer and '++' not in answer
+    else:
+        assert '特殊保护' not in answer
+    assert 'Signal' not in answer and 'Melee example' not in answer
+
+
+def test_recovery_avoids_delivering_unrequested_rules_for_price(card):
+    answer = recover_card(card, 'How many points does this cost?')
+    assert '点数 80' in answer
+    assert all(value not in answer for value in ('Melee example', 'FRAME', 'Signal', 'Only in reserve.'))
+
+
+@pytest.mark.parametrize('details, expected', [
+    ({'reason': 'ambiguous', 'candidates': ['Commander (AA)', 'Commander (BB)'],
+      'candidates_preview': [{'t': 99}]}, ['Commander (AA)', 'Commander (BB)', '请确认']),
+    ({'reason': 'ambiguous', 'suggestions': ['Unrelated Squad']}, ['相似名称', '身份仍待确认']),
+    ({'reason': 'near_miss_only', 'suggestions': ['Unrelated Squad']}, ['相似名称', '身份仍待确认']),
+    ({'candidates': []}, ['未解析名称', '完整名称']),
+])
+@pytest.mark.parametrize('corpus', [False, True])
+def test_failed_synthesis_preserves_lookup_limits(details, expected, corpus):
+    from tests.test_agent_loop import ScriptedLLM
+    from web_api.formatter import TraceRecorder, format_answer
+
+    name = '指挥官'
+    question = name + '的属性是什么？'
+    lookup = {'found': False, 'datasheet': None, **details}
+    tools = {'get_datasheet': lambda name_or_id: lookup}
+    if corpus:
+        tools['rag_search'] = lambda query: {'found': True, 'passages': [
+            {'book': 'Example', 'page': 3, 'text': 'Additional passage.'}]}
+    trace = TraceRecorder(tools)
+    steps = [{'type': 'tool_call', 'tool': 'get_datasheet', 'args': {'name_or_id': name}},
+             {'type': 'final', 'content': []}]
+    result = AgentLoop(ScriptedLLM('查', steps), tools=trace.wrapped_tools()).run(question)
+    assert result.degraded and result.prior_evidence
+    assert result.tool_calls == ['get_datasheet'] + (['rag_search'] if corpus else [])
+    reply = format_answer(question, result, trace)
+    for text in (result.answer, result.prior_evidence.text):
+        assert name in text and all(term in text for term in expected)
+        assert 'Unrelated Squad' not in text and '99' not in text
+    assert ('Additional passage.' in result.answer) is corpus
+    assert all(cite.book == 'Example' for cite in reply.cites)
+    assert lookup == {'found': False, 'datasheet': None, **details}
+
+
+@pytest.mark.parametrize('tool', ['get_datasheet', 'entity_resolver', 'get_entity'])
+@pytest.mark.parametrize('lookup_first', [True, False])
+def test_degraded_comparison_preserves_choices_and_verified_card(card, tool, lookup_first):
+    from tests.test_agent_loop import ScriptedLLM
+    from web_api.formatter import TraceRecorder, format_answer
+
+    class LossyLayout:
+        def structure(self, *args):
+            return {'verdict': {'lede': '仅有部分资料。'}}
+
+    choices = ['Commander (AA)', 'Commander (BB)']
+    resolution = {'canonical_id': None, 'confidence': 'ambiguous', 'candidates': choices}
+    lookup = {
+        'entity_resolver': resolution,
+        'get_entity': {'found': False, 'page': None, 'resolved_via': resolution},
+        'get_datasheet': {'found': False, 'reason': 'ambiguous', 'candidates': choices},
+    }[tool]
+    trace = TraceRecorder({
+        'get_datasheet': lambda name_or_id: card if name_or_id == 'Example' else lookup,
+        'get_entity': lambda name_or_id: lookup,
+        'entity_resolver': lambda name: lookup,
+    })
+    argument = 'name' if tool == 'entity_resolver' else 'name_or_id'
+    steps = [
+        {'type': 'tool_call', 'tool': tool, 'args': {argument: '指挥官'}},
+        {'type': 'tool_call', 'tool': 'get_datasheet', 'args': {'name_or_id': 'Example'}},
+    ]
+    if not lookup_first:
+        steps.reverse()
+    steps.append({'type': 'final', 'content': []})
+    question = '比较指挥官和 Example 的 W。'
+    result = AgentLoop(ScriptedLLM('查', steps), tools=trace.wrapped_tools()).run(question)
+    assert result.degraded and result.prior_evidence
+    reply = format_answer(question, result, trace, structurer=LossyLayout())
+    visible = ''.join(getattr(span, 's', '') for span in reply.verdict.lede)
+    for text in (result.answer, result.prior_evidence.text, visible):
+        assert 'Example' in text and 'W 3' in text
+        assert '指挥官' in text and all(text.count(choice) == 1 for choice in choices)
+
+
+def test_nested_spelling_suggestions_are_not_selectable_candidates():
+    from tests.test_agent_loop import ScriptedLLM
+
+    resolution = {'confidence': 'ambiguous', 'canonical_id': None,
+                  'candidates': ['Unrelated Squad'], 'suggestions': ['Unrelated Squad']}
+    tools = {'get_entity': lambda name_or_id: {'found': False, 'resolved_via': resolution}}
+    steps = [{'type': 'tool_call', 'tool': 'get_entity', 'args': {'name_or_id': '指挥官'}},
+             {'type': 'final', 'content': []}]
+    result = AgentLoop(ScriptedLLM('查', steps), tools=tools).run('指挥官的属性是什么？')
+    assert result.degraded and result.prior_evidence
+    for text in (result.answer, result.prior_evidence.text):
+        assert '指挥官' in text and '相似名称' in text and 'Unrelated Squad' not in text

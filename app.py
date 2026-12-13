@@ -20,6 +20,7 @@ import time
 import json
 import re
 import sys
+import unicodedata
 from contextlib import closing
 from pathlib import Path
 
@@ -155,6 +156,7 @@ from db_compile.aliases import load_alias_expansions
 
 # 语料层级（11版迁移S2）：chunk 元数据缺 edition/layer 时（旧索引）按书名回退分类
 from corpus_manifest import blacklibrary_searchable, edition_layer_tag, load_manifest, resolve_book_metadata
+from corpus_policy import held_pdf
 import core_rules_sections
 
 _CORPUS_MANIFEST = load_manifest(Path(__file__).parent / "corpus_manifest.json")
@@ -189,6 +191,66 @@ def expand_query(query: str) -> str:
     if not extras:
         return query
     return query + "（" + "，".join(dict.fromkeys(extras)) + "）"
+
+
+def _question_card(conn, query):
+    """Resolve a single explicit subject against the whole database before ranking."""
+    from db_compile.aliases import REVIEWED_AMBIGUOUS_ZH
+
+    def normalize(text):
+        return " ".join(unicodedata.normalize("NFKC", text or "").casefold().split())
+
+    match = re.fullmatch(r"([^()]{2,100}?)(?:\(([^()]{2,100})\))?(?:的|是什么|['’]s?\s+)(.+)", normalize(query))
+    if not match:
+        return None
+    title, second, tail = match.groups()
+    if re.search(r"[,、;]|对比|相比|以及|[与和跟].+的|\b(?:compare|and|vs)\b", tail):
+        return None
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if not {"units", "aliases", "source_archived_units", "unit_zh_detail", "blacklibrary_detail_identity"} <= tables:
+        return None
+    candidates = {name.strip(): set() for name in (title, second) if name}
+    for name, readings in REVIEWED_AMBIGUOUS_ZH.items():
+        if name in candidates:
+            candidates[name].update(row[0] for row in readings)
+    for unit_id, name in conn.execute(
+        "SELECT id,name_en FROM units UNION ALL SELECT id,name_zh FROM units "
+        "UNION ALL SELECT canonical_id,alias FROM aliases "
+        "UNION ALL SELECT NULL,name_en FROM source_archived_units "
+        "UNION ALL SELECT NULL,name_zh FROM source_archived_units"
+    ):
+        key = normalize(name)
+        if key in candidates:
+            candidates[key].add(unit_id)
+    ids = set().union(*candidates.values())
+    if len(ids) != 1 or None in ids or not all(candidates.values()):
+        return None
+    row = conn.execute(
+        "SELECT i.canonical_id,i.source_id,i.source_name_en,i.source_faction_zh,"
+        "i.canonical_name_en,i.faction_id,d.name_zh FROM blacklibrary_detail_identity i "
+        "JOIN units u ON u.id=i.canonical_id AND u.name_en=i.canonical_name_en AND u.faction_id=i.faction_id "
+        "JOIN unit_zh_detail d ON d.canonical_id=u.id AND d.faction_zh=i.source_faction_zh "
+        "WHERE u.id=? AND json_type(CASE WHEN json_valid(u.points_json) THEN u.points_json END,"
+        "'$.mfm.current')='true'", tuple(ids)
+    ).fetchone()
+    if row and all(row):
+        return dict(zip(("canonical_id", "source_id", "source_name_en", "source_faction_zh",
+                         "canonical_name_en", "faction_id", "unit"), row, strict=True))
+    return None
+
+
+def _prefer_question_card(passages, identity):
+    """Move one verified card within existing Black Library positions, keeping PDF order and scope."""
+    slots = [index for index, passage in enumerate(passages) if passage["meta"].get("source") == "blacklibrary"]
+    matches = [index for index in slots if passages[index]["meta"].get("canonical_id") == identity["canonical_id"]]
+    if len(matches) != 1 or matches[0] == slots[0]:
+        return
+    selected = passages[matches[0]]
+    if any(selected["meta"].get(key) != value for key, value in identity.items()):
+        return
+    for position in range(slots.index(matches[0]), 0, -1):
+        passages[slots[position]] = passages[slots[position - 1]]
+    passages[slots[0]] = selected
 
 
 def resolve_flashrank_cache_dir(base_cache_dir: str, model_name: str) -> str:
@@ -308,7 +370,7 @@ def load_resources():
 #  BM25 索引构建（从 FAISS docstore 提取 docs）
 # ══════════════════════════════════════════════
 def _eligible_source(metadata, manifest, filter_books=None):
-    if not blacklibrary_searchable(metadata):
+    if held_pdf(metadata) or not blacklibrary_searchable(metadata):
         return False
     if "listing_id" in metadata:
         if metadata.get("scope") != "general" or metadata.get("status") != "current":
@@ -472,14 +534,18 @@ def hybrid_retrieve(
     query = expand_query(query)
     from db_compile.lifecycle import Lifecycle, read_only
     archived_ids = set()
+    question_card = None
     if _DB_PATH.is_file():
         with closing(read_only(_DB_PATH)) as conn:
             archived_ids = Lifecycle(conn).archived_unit_ids(conn)
+            if reranker is None and not filter_books and not required_sections:
+                question_card = _question_card(conn, raw_query)
     # A registry declaration also scopes indexes whose stored tags predate it.
     historical_declared = any(entry.get("status") == "historical"
                               for entry in _CORPUS_MANIFEST.get("books", {}).values())
     stored_docs = getattr(getattr(vectorstore, "docstore", None), "_dict", {})
-    restrict_sources = any("listing_id" in doc.metadata or not blacklibrary_searchable(doc.metadata)
+    restrict_sources = any("listing_id" in doc.metadata or held_pdf(doc.metadata)
+                           or not blacklibrary_searchable(doc.metadata)
                            for doc in stored_docs.values())
     native_selection = restrict_sources and isinstance(vectorstore, FAISS)
     historical_stored = any(doc.metadata.get("status") == "historical"
@@ -569,6 +635,8 @@ def hybrid_retrieve(
         for i, doc in enumerate(merged)
     ]
     if reranker is None:
+        if question_card:
+            _prefer_question_card(passages, question_card)
         top_passages = passages[:RERANK_TOP_N]
     else:
         try:

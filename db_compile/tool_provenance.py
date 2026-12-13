@@ -9,6 +9,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlparse
 
+from db_compile.mirror_profiles import profile_export_date
 from db_compile.source_reconcile import _read_source_history
 
 
@@ -30,6 +31,26 @@ def citation(name, recorded_at=None, date_kind=None, **fields):
     if day is None:
         result["date_note"] = "未记录可用的来源日期。"
     return {**result, **{key: value for key, value in fields.items() if value is not None}}
+
+
+def public_profile_preview(name, faction_slug):
+    """Expose the reviewed preview independently of the price ledger and current cards."""
+    if faction_slug != "adeptus-custodes" or (name or "").casefold() != "custodian guard sodality":
+        return None
+    return {
+        "title": "Custodian Guard Sodality",
+        "profile": {"M": '8"', "T": 7, "Sv": "2+", "W": 5, "Ld": "5+", "OC": 3, "InvSv": "4+"},
+        "effective_date": None,
+        "note": "仅为官方公开预览，无法据此确认现行正式兵牌或生效日期。",
+        "source": citation(
+            "Warhammer Community", "2026-09-24", "publication",
+            scope="preview_profile", status="preview",
+            url="https://assets.warhammer-community.com/articles/0-2026/september/wc21-09/"
+                "40k_custodessheets-sep24-sodalitysheet-xwqyj3kabp.jpg",
+            sha256="118b44fafc2d4b04dc5511920bea620ca57a64e29da043d51eb18a773afb523e",
+            article="https://www.warhammer-community.com/en-gb/articles/2xxurx9j/first-look-adeptus-custodes-datasheets/",
+        ),
+    }
 
 
 @lru_cache(maxsize=1)
@@ -80,6 +101,11 @@ def body_sources(conn, unit_id):
         # The mirror's source_id has no book-title/date catalogue in SQLite.
         sources.append(citation("Wahapedia", scope="datasheet_base", source_id=source_id or None,
                                 url=link, edition="10" if "/wh40k10ed/" in link else None))
+        exported = profile_export_date(conn, unit_id)
+        if exported:
+            sources.append(citation("Wahapedia 10版历史属性及装备", exported, "mirror_export_update",
+                                    scope="historical_profiles", edition="10", status="historical",
+                                    url="https://wahapedia.ru/wh40k10ed/Last_update.csv"))
     normalized_local = re.fullmatch(r"(Faction Pack [^/]+)/page_(\d+)", source_id or "")
     if normalized_local:
         name, page = normalized_local.groups()

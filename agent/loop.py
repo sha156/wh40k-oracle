@@ -13,10 +13,12 @@ from __future__ import annotations
 import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from types import MappingProxyType
 from typing import Any, Callable, Dict, List, Optional, Protocol
 
 from agent.context import SessionContext
+from agent.datasheet_facts import ability_source, ability_text, equipment_text, profile_stats, roll_target
 from agent.answer_notes import clean_answer, distinct_notes, public_note, qualify_answer
 from agent.public_errors import (PublicActionError, PublicToolContractError,
                                  public_failure, public_tool_result)
@@ -180,6 +182,50 @@ def _evidence_unit_rows(result: Dict[str, Any]) -> List[Dict[str, Any]]:
     return [unit for unit in units if isinstance(unit, dict)] if isinstance(units, list) else []
 
 
+def _faction_inventory(result):
+    """Keep local card totals, individual price pages and shared-card rules distinct."""
+    if (not isinstance(result, dict) or result.get("found") is not True or result.get("error")
+            or result.get("scope") != "current_database_datasheets"):
+        return [], []
+    faction, code = result.get("faction"), result.get("faction_id")
+    count = result.get("database_count")
+    if (not all(isinstance(value, str) and value.strip() for value in (faction, code))
+            or type(count) is not int or count < 0):
+        return [], []
+    from db_compile.mfm import MFM_SLUG_TO_FACTION, TITAN_DATASHEET_RULE
+
+    units = _evidence_unit_rows(result)
+    names = [unit.get("name_zh") or unit.get("name_en") for unit in units]
+    total = f"{faction}：结构库现役兵牌共 {count} 张"
+    if names and len(names) <= count and all(isinstance(name, str) and name for name in names):
+        total += f"，本页 {len(names)} 张：" + "、".join(names)
+    facts = [total]
+    sources = [{"book": f"L3 结构库 · {faction}", "section": "现役兵牌清单"}]
+    for page in result.get("official_pages") or []:
+        if not isinstance(page, dict):
+            continue
+        slug, titles = page.get("slug"), page.get("unit_count")
+        if (not isinstance(slug, str) or MFM_SLUG_TO_FACTION.get(slug) != code
+                or type(titles) is not int or titles < 0):
+            continue
+        url = f"https://40k-rules.warhammer-community.com/en/{slug}"
+        for source in page.get("sources") or []:
+            if not isinstance(source, dict) or source.get("url") != url:
+                continue
+            day = _capture_day(source.get("fetched_at"))
+            if day:
+                facts.append(f"MFM · {slug}：{titles} 个不同单位名称（抓取日 {day}，仅点数表）")
+                sources.append({"name": "Munitorum Field Manual", "url": url, "term": slug,
+                                "section": f"点数表单位名称 · 抓取日 {day}", "capture_date": day})
+    shared = result.get("shared_datasheets")
+    if (code == "TL" and isinstance(shared, dict) and shared.get("source") == TITAN_DATASHEET_RULE):
+        source = TITAN_DATASHEET_RULE
+        facts.append(f"《{source['book']}》第{source['page']}页 {source['section']}："
+                     f"Titanicus Traitoris 与 {faction} 共享对应兵牌及公布的点数。")
+        sources.append(dict(source))
+    return facts, sources
+
+
 def _has_usable_evidence(tool_name: str, result: Any) -> bool:
     """Whether a tool returned facts that can support at least part of an answer.
 
@@ -189,6 +235,8 @@ def _has_usable_evidence(tool_name: str, result: Any) -> bool:
     """
     if not isinstance(result, dict):
         return False
+    if tool_name == "list_faction_units":
+        return bool(_faction_inventory(result)[0])
     if tool_name == "rag_search":
         return bool(result.get("found") and any(
             isinstance(passage, dict) and bool(passage.get("text"))
@@ -237,17 +285,33 @@ def _has_usable_evidence(tool_name: str, result: Any) -> bool:
 
 
 def _name_lookup_scope(tool_name: str, args: Mapping[str, Any], result: Any) -> str:
-    """A near miss can establish the scope of a name search, without proving an identity."""
-    if tool_name not in ("entity_resolver", "get_entity") or not isinstance(result, dict):
+    """Keep the outcome of a name search separate from verified card facts."""
+    if tool_name not in ("entity_resolver", "get_entity", "get_datasheet") or not isinstance(result, dict):
         return ""
-    if (result.get("found") or result.get("error") or result.get("canonical_id")
-            or result.get("candidates") or not result.get("suggestions")):
+    if result.get("found") or result.get("error") or result.get("canonical_id"):
         return ""
     name = args.get("name" if tool_name == "entity_resolver" else "name_or_id")
     if not isinstance(name, str) or not name.strip():
         return ""
     name = " ".join(name.split())[:160]
-    return f"结构库未解析名称「{name}」。相似名称仅供核对，身份仍待确认。"
+    resolution = result.get("resolved_via") if tool_name == "get_entity" else None
+    if not isinstance(resolution, dict):
+        resolution = result
+    if resolution.get("canonical_id") or resolution.get("lifecycle"):
+        return ""
+    if resolution.get("suggestions") or result.get("suggestions"):
+        return f"结构库未解析名称「{name}」。相似名称仅供核对，身份仍待确认。"
+    if result.get("reason") == "ambiguous" or resolution.get("confidence") == "ambiguous":
+        candidates = resolution.get("candidates")
+        if isinstance(candidates, list):
+            labels = [" ".join(item.split()) for item in candidates
+                      if isinstance(item, str) and item.strip() and len(item) <= 160]
+            if labels:
+                return f"「{name}」有多个可能的匹配。请确认完整名称或阵营，例如{'、'.join(labels[:6])}。"
+    if (tool_name == "get_datasheet" and result.get("found") is False
+            and result.get("reason") in (None, "ambiguous", "near_miss_only")):
+        return f"结构库未解析名称「{name}」。请确认完整名称或阵营。"
+    return ""
 
 
 _EVIDENCE_PASSAGE_BUDGET = 2600
@@ -334,6 +398,46 @@ def _rag_evidence_facts(
     return facts
 
 
+def _equipment_history(sources, unit_id):
+    if not unit_id:
+        return []
+    return [source for source in sources if isinstance(source, dict)
+            and source.get("unit_id") == unit_id and source.get("scope") == "historical_profiles"]
+
+
+def _capture_day(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        day = datetime.fromisoformat(value).date().isoformat()
+    except ValueError:
+        return None
+    return day if value[:10] == day else None
+
+
+def _published_price_note(record):
+    days = {_capture_day(source.get("date")) for source in record.get("points_sources") or []
+            if isinstance(source, dict) and source.get("name") == "Munitorum Field Manual (MFM)"
+            and source.get("status") == "published_snapshot" and source.get("date_kind") == "snapshot_capture"}
+    if len(days) != 1 or None in days:
+        return ""
+    return f"（MFM 抓取日 {days.pop()}）"
+
+
+def _scope_preview(result, question):
+    if not isinstance(result, dict) or not result.get("official_preview"):
+        return result
+    if not re.search(r"点数|分数|分值|点值|(?:多少|几|\d+)\s*[分点]|造价|费用|花费|价格|"
+                     r"\b(?:points?|pts?|prices?|costs?|mfm|how\s+much)\b", question, re.I):
+        return result
+    if re.search(r"预览|兵牌|属性|移动|移速|耐伤|坚韧|豁免|领导|士气|目标控制|控点|[预公]告|"
+                 r"\b(?:preview|datasheet|profile|stats?|move(?:ment)?|leadership|toughness|"
+                 r"wounds?|saves?|invuln(?:erable)?|objective control)\b|"
+                 r"(?<![a-z])(?:M|T|Sv|W|Ld|OC|InvSv)(?![a-z])", question, re.I):
+        return result
+    return {key: value for key, value in result.items() if key != "official_preview"}
+
+
 def _stat_source_labels(sources: Any, model: Dict[str, Any]):
     """Use the same field/value check for the fallback text and the web source list."""
     for source in sources if isinstance(sources, list) else []:
@@ -341,6 +445,9 @@ def _stat_source_labels(sources: Any, model: Dict[str, Any]):
             continue
         if source.get("scope") == "datasheet_base":
             yield source, "底本", "", f"（{source.get('date') or '日期未记录'}）"
+        elif (source.get("scope") == "historical_profiles" and source.get("date_kind") == "mirror_export_update"
+              and source.get("status") == "historical" and source.get("date")):
+            yield source, "历史快照", "", f"（镜像更新日 {source['date']}，完整现行兵牌未核实）"
         elif source.get("scope") == "stat_amendment":
             field, value = source.get("field"), source.get("value")
             if (field not in ("M", "T", "SV", "W", "LD", "OC") or value is None
@@ -361,10 +468,12 @@ def _stat_source_note(sources: Any, model: Dict[str, Any]) -> str:
     return "（" + "；".join(notes) + "）" if notes else ""
 
 
-def _evidence_facts(tool_name: str, result: Any) -> List[str]:
+def _evidence_facts(tool_name: str, result: Any, *, question: str = "") -> List[str]:
     """Bounded facts for deterministic presentation when synthesis is incomplete."""
     if not isinstance(result, dict):
         return []
+    if tool_name == "list_faction_units":
+        return _faction_inventory(result)[0]
     facts: List[str] = []
 
     def qualify(start: int, record: Any) -> None:
@@ -397,6 +506,11 @@ def _evidence_facts(tool_name: str, result: Any) -> List[str]:
             faction = getattr(fm, "faction", None)
         if faction:
             title += f"（{faction}）"
+        if result.get("official_abilities"):
+            abilities = ability_text(result, question)
+            if abilities:
+                facts.append(f"{title} / 结构库技能（现行版本未核实）：{abilities}")
+                return
         excerpt = _wiki_evidence_excerpt(body)
         if excerpt:
             facts.append(_evidence_excerpt(title, excerpt))
@@ -409,9 +523,17 @@ def _evidence_facts(tool_name: str, result: Any) -> List[str]:
                 continue
             label = (sibling.get("candidate") or sibling.get("name_en")
                      or sibling.get("faction") or "同名候选")
-            facts.append(f"{label}：点数 {sibling['points']}（同名跨阵营候选，必须消歧）")
+            facts.append(f"{label}：点数 {sibling['points']}（同名跨阵营候选，必须消歧）"
+                         + _published_price_note(sibling))
             rendered = True
         return rendered
+
+    def schedule(record, label):
+        for price in record.get("official_prices") or []:
+            if isinstance(price, dict) and price.get("cost") is not None:
+                tier = " / ".join(str(price[key]) for key in ("tier", "models") if price.get(key))
+                facts.append(f"{label} / {tier}：官方点数 {price['cost']}（仅点数证据）"
+                             + _published_price_note(record))
 
     if tool_name == "calc_points":
         for unit in _evidence_unit_rows(result):
@@ -430,16 +552,28 @@ def _evidence_facts(tool_name: str, result: Any) -> List[str]:
                 label += f"（由查询“{query}”模糊匹配，需核对身份）"
             elif query and query != canonical:
                 label += f"（查询：{query}）"
-            if unit.get("points") is not None and not ambiguous:
-                facts.append(f"{label}：点数 {unit['points']}")
+            has_schedule = (unit.get("points_only") and not unit.get("ambiguous") and not ambiguous
+                            and unit.get("official_prices"))
+            if has_schedule:
+                if unit.get("name_zh"):
+                    label = f"{unit['name_zh']} / {label}"
+                schedule(unit, label)
+            elif unit.get("points") is not None and not ambiguous:
+                facts.append(f"{label}：点数 {unit['points']}" + _published_price_note(unit))
             if unit.get("historical_points") is not None:
                 history_source = unit.get("historical_points_source") or {}
                 scope = "非现行"
-                if (history_source.get("name") and history_source.get("date")
+                captured = _capture_day(history_source.get("date"))
+                if (history_source.get("name") and captured
                         and history_source.get("date_kind") == "snapshot_capture"):
-                    scope += f"；{history_source['name']} 抓取日 {history_source['date']}"
+                    scope += f"；{history_source['name']} 抓取日 {captured}"
+                    checked = _capture_day(history_source.get("mfm_checked_at"))
+                    if (checked and checked > captured and not unit.get("lifecycle")
+                            and unit.get("points") is None and history_source.get("status") == "historical"
+                            and history_source["name"] == "Munitorum Field Manual (MFM)"):
+                        scope += f"；{checked} 核对时未匹配，不能据此判断已删除"
                 facts.append(f"{label}：历史缓存点数 {unit['historical_points']}（{scope}）")
-            if unit.get("points") is None:
+            if unit.get("points") is None and not has_schedule:
                 for price in unit.get("official_prices") or []:
                     if not isinstance(price, dict) or price.get("cost") is None:
                         continue
@@ -453,14 +587,14 @@ def _evidence_facts(tool_name: str, result: Any) -> List[str]:
             qualify(start, unit)
             qualify(start, unit.get("historical_record"))
     elif tool_name in ("get_entity", "get_datasheet") and result.get("points_only"):
-        label = " / ".join(str(result[key]) for key in ("name_en", "faction_slug")
+        label = " / ".join(str(result[key]) for key in ("name_zh", "name_en", "faction_slug")
                            if result.get(key))
-        for price in result.get("official_prices") or []:
-            if isinstance(price, dict) and price.get("cost") is not None:
-                tier = " / ".join(str(price[key]) for key in ("tier", "models")
-                                  if price.get(key))
-                facts.append(f"{label} / {tier}："
-                             f"官方点数 {price['cost']}（仅点数证据）")
+        schedule(result, label)
+        preview = result.get("official_preview")
+        if preview:
+            stats = " / ".join(f"{key} {value}" for key, value in preview["profile"].items())
+            facts.append(f"{preview['title']} · 官方预览（发布于 {preview['source']['date']}）："
+                         f"{stats}。{preview['note']}")
         historical = result.get("historical_record") or {}
         if isinstance(historical, dict) and historical.get("historical_points") is not None:
             start = len(facts)
@@ -479,15 +613,34 @@ def _evidence_facts(tool_name: str, result: Any) -> List[str]:
             if datasheet.get("faction"):
                 label += f"（{datasheet['faction']}）"
             start = len(facts)
+            abilities = ability_text(result, question)
+            source = ability_source(result, question)
+            title = "结构库技能（现行版本未核实）"
+            if source:
+                origin = f"{source['name']}（镜像更新日 {source['date']}，现行版本未核实）"
+                if source["parameters"]:
+                    facts.append(f"{label} / {origin}：" + "、".join(source["parameters"]))
+                if source["named_abilities"]:
+                    title = origin
+            if abilities:
+                facts.append(f"{label} / {title}：{abilities}")
+            if re.search(r"关键词|关键字|\bkeywords?\b", question, re.I) and datasheet.get("keywords"):
+                facts.append(f"{label} / 结构库单位关键词：" + "、".join(datasheet["keywords"]))
+            equipment = equipment_text(datasheet, question)
+            if equipment:
+                facts.append(f"{label} / 结构库装备：{equipment}" + _stat_source_note(result.get("body_sources"), {}))
             points = datasheet.get("points_min", datasheet.get("points"))
             if points is not None and not ambiguous:
-                facts.append(f"{label}：点数 {points}")
+                facts.append(f"{label}：点数 {points}" + _published_price_note(result))
             for model in (datasheet.get("models") or [])[:6]:
                 if not isinstance(model, dict):
                     continue
                 stats = " / ".join(f"{key.upper()} {model[key]}"
                                    for key in ("m", "t", "sv", "w", "ld", "oc")
                                    if model.get(key) is not None)
+                invuln = roll_target(model.get("invuln"))
+                if invuln and invuln != "-":
+                    stats = " / ".join(filter(None, (stats, "特殊保护 " + invuln)))
                 if stats:
                     stats += _stat_source_note(result.get("body_sources"), model)
                     facts.append(f"{label} / {model.get('name') or '模型'}：{stats}")
@@ -500,14 +653,9 @@ def _evidence_facts(tool_name: str, result: Any) -> List[str]:
             if unit.get("faction") or unit.get("faction_id"):
                 label += f"（{unit.get('faction') or unit['faction_id']}）"
             name = match["name_zh"] or match["name_en"]
-            profile = match["profile"]
-            stats = " / ".join(f"{key} {profile[field]}" for key, field in (
-                ("射程", "range"), ("A", "a"), ("WS" if profile["kind"] == "melee" else "BS", "bs_ws"),
-                ("S", "s"), ("AP", "ap"), ("D", "d"),
-            ) if profile[field] is not None)
-            if profile["keywords"]:
-                stats += " / " + ", ".join(profile["keywords"])
-            facts.append(f"{name} · {label}：{stats}")
+            stats = profile_stats(match["profile"])
+            history = _equipment_history(result.get("sources") or [], unit.get("unit_id"))
+            facts.append(f"{name} · {label}：{stats}" + _stat_source_note(history, {}))
         if result.get("next_offset") is not None or result.get("offset", 0) > 0:
             facts.insert(0, f"结构库匹配 {result['total']} 条武器记录，本页列出 {len(result['matches'])} 条。")
     elif tool_name in ("get_entity", "get_keyword_definition"):
@@ -589,8 +737,10 @@ def _evidence_qualifiers(result: Any) -> List[str]:
     return distinct_notes(notes)
 
 
-def _evidence_sources(result: Dict[str, Any]) -> List[Dict[str, Any]]:
+def _evidence_sources(result: Dict[str, Any], *, tool_name: str = "") -> List[Dict[str, Any]]:
     """Retain provided references, without inventing per-field provenance."""
+    if tool_name == "list_faction_units":
+        return _faction_inventory(result)[1]
     sources: List[Dict[str, Any]] = []
 
     def add(items: Any) -> None:
@@ -600,6 +750,8 @@ def _evidence_sources(result: Dict[str, Any]) -> List[Dict[str, Any]]:
                     sources.append(dict(item))
 
     add(result.get("body_sources"))
+    if result.get("official_preview"):
+        add([result["official_preview"]["source"]])
     add(result.get("official_sources"))
     add(result.get("sources"))
     if result.get("passages"):
@@ -763,8 +915,8 @@ class AgentLoop:
             if has_usable_evidence:
                 result = self._emergency_answer(intent, trace, evidence_facts, evidence_sources, reason)
                 # Facts have a readability bound; mandatory qualifications do not.
-                return replace(result, answer=qualify_prose(result.answer),
-                               prior_evidence=prior_evidence())
+                answer = "\n\n".join([*lookup_scopes, qualify_prose(result.answer)])
+                return replace(result, answer=answer, prior_evidence=prior_evidence())
             return fallback(reason, trace)
 
         for step_index in range(self.max_steps):
@@ -848,6 +1000,10 @@ class AgentLoop:
 
             try:
                 result = public_tool_result(tool_name, tool_fn(**args))
+                result = _scope_preview(result, user_input)
+                if tool_name == "get_datasheet" and isinstance(result, dict):
+                    if source := ability_source(result, user_input):
+                        result = {**result, "body_sources": [*result["body_sources"], source]}
             except Exception as exc:
                 # 与未知工具的恢复策略一致（评审 M#6）：错误写回 messages 让模型
                 # 修正参数重试或换工具；同一工具**连续第二次**异常才降级 classic
@@ -866,6 +1022,9 @@ class AgentLoop:
             last_exception_tool = None
             tool_calls.append(tool_name)
 
+            scope = _name_lookup_scope(tool_name, args, result)
+            if scope and scope not in lookup_scopes:
+                lookup_scopes.append(scope)
             if tool_name != "rag_search" and _is_empty_result(tool_name, result):
                 # Keep the existing late-miss recovery for verified evidence.
                 # A datasheet near miss, however, must not substitute a similar
@@ -878,18 +1037,15 @@ class AgentLoop:
                     continue
                 return fallback(f"{tool_name} 空结果", tool_calls)
 
-            scope = _name_lookup_scope(tool_name, args, result)
-            if scope and scope not in lookup_scopes:
-                lookup_scopes.append(scope)
             if _has_usable_evidence(tool_name, result):
                 has_usable_evidence = True
                 for note in _evidence_qualifiers(result):
                     if note not in evidence_qualifiers:
                         evidence_qualifiers.append(note)
-                for fact in _evidence_facts(tool_name, result):
+                for fact in _evidence_facts(tool_name, result, question=user_input):
                     if fact not in evidence_facts:
                         evidence_facts.append(fact)
-                for source in _evidence_sources(result):
+                for source in _evidence_sources(result, tool_name=tool_name):
                     if source not in evidence_sources:
                         evidence_sources.append(source)
             message = {"role": "tool", "name": tool_name, "content": result}

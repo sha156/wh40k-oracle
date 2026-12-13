@@ -149,6 +149,47 @@ def test_web_history_keeps_distinct_capture_dates_at_the_same_url():
         (1, '历史点数 · 抓取日 2024-02-29'), (2, '历史点数 · 抓取日 2026-09-14')]
 
 
+def test_current_captures_preserve_calendar_days_in_citations_and_faction_prices():
+    from agent.loop import AgentResult, _evidence_facts
+    from web_api.formatter import format_answer
+    from web_api.trace import TraceRecorder
+
+    recorder = TraceRecorder({})
+    url = 'https://40k-rules.warhammer-community.com/en/space-marines'
+    links, siblings = [], []
+    for index, day in enumerate(('2026-11-29', '2026-12-10'), 1):
+        links.append({'url': url, 'fetched_at': day + 'T22:10:00-08:00'})
+        source = dict(links[-1], name='Munitorum Field Manual (MFM)', status='published_snapshot',
+                      date_kind='snapshot_capture', date=day)
+        siblings.append({'candidate': f'Shared ({index})', 'points': 100 * index, 'points_sources': [source]})
+    evidence = {'found': True, 'official_sources': [*links, links[1]],
+                'units': [{'same_name_other_factions': siblings}]}
+    recorder.last_result['calc_points'] = evidence
+    facts = _evidence_facts('calc_points', evidence)
+    assert len(facts) == 2
+    assert '抓取日 2026-11-29' in facts[0] and '2026-12-10' not in facts[0]
+    assert '抓取日 2026-12-10' in facts[1] and '2026-11-29' not in facts[1]
+    result = AgentResult(answer='点数', intent='查')
+    assert [cite.section for cite in format_answer('点数', result, recorder).cites] == [
+        '官方点数快照 · 抓取日 2026-11-29', '官方点数快照 · 抓取日 2026-12-10']
+    links[1]['fetched_at'] = '2026-02-30'
+    assert '2026-02-30' not in format_answer('点数', result, recorder).model_dump_json()
+
+
+def test_price_fallback_keeps_the_latest_unmatched_check_distinct_from_a_history_capture():
+    from agent.loop import _evidence_facts
+
+    row = _history('Earlier listing', 90)
+    facts = lambda: _evidence_facts('calc_points', {'units': [row]})[0]
+    assert '抓取日 2026-09-14' in facts() and '2026-11-29 核对时未匹配' in facts()
+    for invalid in (None, '2026-09-13', '2026-09-14', '2026-02-30', '2026-11-29 invalid'):
+        row['historical_points_source']['mfm_checked_at'] = invalid
+        assert '核对时未匹配' not in facts()
+    row['historical_points_source']['mfm_checked_at'] = '2026-11-29'
+    row['lifecycle'] = {'status': 'archived'}
+    assert '核对时未匹配' not in facts()
+
+
 def test_history_cites_the_writer_origin_and_verified_december_faction_pages():
     from agent.loop import AgentResult
     from db_compile.mfm import MFM_BASE

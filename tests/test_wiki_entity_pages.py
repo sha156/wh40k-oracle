@@ -74,6 +74,28 @@ _DET_T = ("CREATE TABLE t (id TEXT, faction TEXT, name_zh TEXT, name_en TEXT, "
 
 # ── 战略 ──────────────────────────────────────────────────────────
 
+def test_stratagem_revision_requires_the_verified_text_and_faction():
+    import json
+    from wiki_engine.models import WikiPage
+
+    path = Path(__file__).resolve().parents[1] / "db_compile/f5_overlays/source_reconcile_f5_october.json"
+    patch, = [entry for entry in json.loads(path.read_bytes())["patches"]
+              if entry["key"].get("id") == "000009758007"]
+    row = dict(id=patch["key"]["id"], faction="AoI", name_en="ENSNARING TRAP", name_zh="包围陷阱",
+               detachment="Veiled Blade Elimination Force", cp_cost="1", phase="Charge phase", **patch["to"])
+    page, _ = render_stratagem(row, "帝国特勤", ZH)
+    restored = WikiPage.from_markdown(page.to_markdown())
+    source, = restored.fm.sources
+    assert restored.fm.updated == source["date"] == "2026-12-09"
+    assert source["date_kind"] == "matched_play_start" and source["scope"] == "stratagem_text"
+    assert source["book"] == patch["source"]["title"] and source["pages"] == [3]
+    assert source["version"] == "1.4" and source["url"] != patch["source"]["url"]
+    for change in (patch["from"], {"id": "unrelated"}, {"faction": "SM"}, {"name_en": "other"},
+                   {"detachment": "other"}, {"text_zh": row["text_zh"] + "!"}):
+        other, _ = render_stratagem({**row, **change}, "帝国特勤", ZH)
+        assert other.fm.updated != restored.fm.updated and source not in other.fm.sources
+
+
 def test_stratagem_sections_and_frontmatter():
     row = _rows(_STRAT_T, ("000009", "SM", "Gladius Task Force", None, "ARMOUR OF CONTEMPT",
                            "1", "Any phase", "<b>WHEN:</b> a<br><b>TARGET:</b> b<br>"

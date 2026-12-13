@@ -154,6 +154,29 @@ def test_two_questions_each_get_rule_evidence_before_the_section_limit():
     assert any("any excess attacks are lost" in excerpt.page_content for excerpt, _ in out)
 
 
+def test_multipart_queries_leave_room_for_links_when_anchors_fill_the_pool():
+    docs = _rulebook(*[_doc(f"## Example 12.{number:02}\nDistractor {number}.")
+                       for number in range(1, crs.MAX_POOL + 1)])
+    store = _store(docs)
+    scored = []
+
+    def embed(text):
+        return [0.0, 1.0] if "excess attacks" in text else [1.0, 0.0]
+
+    def embed_documents(texts):
+        scored.extend(texts)
+        return [embed(text) for text in texts]
+
+    store.embedding_function = SimpleNamespace(embed_query=embed, embed_documents=embed_documents)
+    query = "Core Rules, when do I pick targets? What happens to excess attacks?"
+    anchors = docs[:3] + docs[4:]
+    results = crs.SectionLane().passages(query, store, _everything, anchors, set())
+    assert "05.04" in _keys(results)
+    assert sum("Distractor" in text for text in scored) < crs.MAX_POOL
+    assert len(results) <= crs.MAX_SECTIONS
+    assert sum(len(doc.page_content) for doc, _ in results) <= crs.MAX_TOTAL_CHARS
+
+
 def test_excerpts_are_bounded_and_made_of_whole_source_lines():
     flavour = "".join(f"Flavour line {i} of a long section.\n\n" for i in range(200))
     docs = [_doc(_OVERVIEW + flavour, page=34), _doc(_P04 + flavour, page=16),

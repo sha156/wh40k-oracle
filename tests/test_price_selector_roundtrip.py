@@ -10,7 +10,7 @@ from agent import tools
 from db_compile.mfm_source import write_ledger
 from db_compile.schema import ALL_DDL, ensure_columns
 from db_compile.source_archive import project_deleted_details
-from web_api.official_points import exact_unit
+from web_api.official_points import PriceSelectorError, exact_unit
 
 
 def source(name, slug="space-marines"):
@@ -78,6 +78,57 @@ def calculate(db, query):
     return result
 
 
+def test_chinese_v17_heading_cannot_select_unverified_ledger_or_fuzzy_sibling(db, monkeypatch):
+    from web_api.official_points import browse
+
+    title = "禁军卫士兄弟会"
+    monkeypatch.setattr(tools, "_resolve_for_points", lambda *_: pytest.fail("fuzzy lookup"))
+    with pytest.raises(PriceSelectorError, match="本地点数版本"):
+        exact_unit(db, title)
+    assert not browse(db, title)["rows"]
+    assert tools.get_datasheet(title, db_path=db)["reason"] == "price_selector"
+    assert calculate(db, title)["unresolved"]
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute("UPDATE official_mfm_points SET unit_name=? WHERE unit_name='Kaius'", (title,))
+    with pytest.raises(PriceSelectorError, match="Conflicting source"):
+        exact_unit(db, title)
+    assert exact_unit(db, literal(title))["points"] == 100
+
+
+def test_plain_hyphens_accept_one_source_spelling_and_preserve_explicit_names(db):
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute("UPDATE official_mfm_points SET unit_name='Sample‑Squad' WHERE unit_name='Kaius'")
+    assert [row["cost"] for row in calculate(db, "Sample-Squad")["official_prices"]] == [100, 150, 10]
+    assert exact_unit(db, "Sample‐Squad (space-marines)")["name_en"] == "Sample‑Squad"
+    assert exact_unit(db, "Sample Squad") is None
+    assert exact_unit(db, "Sample–Squad") is None
+    for selector in (source("Sample-Squad"), literal("Sample-Squad")):
+        with pytest.raises(PriceSelectorError):
+            exact_unit(db, selector)
+    assert exact_unit(db, source("Sample‑Squad"))["name_en"] == "Sample‑Squad"
+
+
+def test_distinct_hyphen_spellings_cannot_merge_two_titles(db, monkeypatch):
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute("UPDATE official_mfm_points SET unit_name='Sample‑Squad' WHERE unit_name='Kaius'")
+        conn.execute("UPDATE official_mfm_points SET unit_name='Sample‐Squad' WHERE unit_name='Shared Hero'")
+    with pytest.raises(PriceSelectorError, match="Multiple ledger titles"):
+        exact_unit(db, "Sample-Squad")
+    assert exact_unit(db, "Sample‑Squad")["points"] == 100
+    assert exact_unit(db, "Sample‐Squad")["ambiguous"]
+    monkeypatch.setattr(tools, "_resolve_for_points", lambda *_: pytest.fail("fuzzy lookup"))
+    response = tools.get_datasheet("Sample-Squad", db_path=db)
+    assert not response["found"] and response["reason"] == "price_selector"
+    assert "Multiple ledger titles" in response["note"]
+    for query in ("Sample-Squad", "Sample-Squad (space-marines)"):
+        row = calculate(db, query)
+        assert row["unresolved"] and row["points"] is row["unit_id"] is None
+        assert row["note"] == response["note"]
+    monkeypatch.setattr(tools, "_archived_record", lambda *args, **kwargs: {"name_en": "Sample-Squad"})
+    row = calculate(db, "Archived sample")
+    assert row["unresolved"] and row["note"] == response["note"]
+
+
 def test_emitted_selector_selects_advertised_sm120_not_literal_custodes777(db):
     candidates = exact_unit(db, "Shared Hero")["candidates"]
     selected = next(c for c in candidates if c["faction_slug"] == "space-marines")
@@ -129,6 +180,24 @@ def test_colliding_legacy_suffix_fails_closed_with_explicit_recovery(db, query):
     row = calculate(db, query)
     assert row["unresolved"] and row["points"] is None
     assert "@mfm:" in row["note"] and "@literal:" in row["note"]
+
+
+@pytest.mark.parametrize("suffix", [" (adeptus-custodes)", "（adeptus-custodes）"])
+@pytest.mark.parametrize("query", ["GRAV-TANK (adeptus-custodes)", "GRAV-TANK（adeptus-custodes）"])
+def test_legacy_collision_preserves_exact_titles_across_hyphens_and_parentheses(db, suffix, query):
+    base = "GRAV‑TANK"
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute("UPDATE official_mfm_points SET unit_name=? WHERE unit_name='Shared Hero' "
+                     "AND faction_slug='adeptus-custodes'", (base,))
+        conn.execute("UPDATE official_mfm_points SET unit_name=? WHERE unit_name='Shared Hero (space-marines)'",
+                     (base + suffix,))
+    with pytest.raises(PriceSelectorError, match="Ambiguous legacy"):
+        exact_unit(db, query)
+    assert calculate(db, query)["unresolved"]
+    assert calculate(db, source(base, "adeptus-custodes"))["points"] == 120
+    assert calculate(db, literal(base + suffix))["points"] == 777
+    with pytest.raises(PriceSelectorError):
+        exact_unit(db, literal("GRAV-TANK" + suffix))
 
 
 @pytest.mark.parametrize("query,cost,uid", [

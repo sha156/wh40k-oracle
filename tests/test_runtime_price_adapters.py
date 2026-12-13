@@ -8,14 +8,89 @@ import pytest
 
 from agent import tools
 from agent.context import SessionContext
-from agent.loop import AgentLoop, _has_usable_evidence
+from agent.llm_client import _render_loop_message
+from agent.loop import AgentLoop, AgentResult, _evidence_facts, _evidence_sources, _has_usable_evidence
 from db_compile.coverage_notes import CoverageError, describe_coverage
 from db_compile.entity_resolver import EntityResolver
 from db_compile.source_coverage import apply_coverage
 from tests.test_agent_loop import ScriptedLLM
 from tests.test_source_only_price_identity import CAPTURED, price_db
-from web_api.formatter import _derive_entity_card, _evidence_digest, format_answer
+from web_api.formatter import _derive_cites, _derive_entity_card, _evidence_digest, format_answer
 from web_api.trace import TraceRecorder
+
+
+def test_source_only_calculation_keeps_every_tier_in_fallback(price_db):
+    response = tools.calc_points(["Kaius"], db_path=price_db)
+    rows = response["units"][0]["official_prices"]
+    assert len(rows) == 3
+    facts = _evidence_facts("calc_points", response)
+    for row in rows:
+        assert any(row["tier"] in fact and row["models"] in fact and
+                   f"官方点数 {row['cost']}" in fact and "仅点数证据" in fact for fact in facts)
+
+
+@pytest.mark.parametrize("tool", ["get_entity", "get_datasheet"])
+def test_preview_is_a_separate_reference_and_never_a_current_card(price_db, tmp_path, tool):
+    title = "Custodian Guard Sodality"
+    with closing(sqlite3.connect(price_db)) as conn, conn:
+        conn.execute("UPDATE official_mfm_points SET unit_name=?, faction_slug='adeptus-custodes', "
+                     "ordinal=ordinal+1000 WHERE unit_name='Kaius'", (title,))
+    response = lookup(price_db, tool, title, tmp_path)
+    assert response["points_only"] and response["unit_id"] is response["datasheet"] is response["page"] is None
+    preview = response["official_preview"]
+    assert preview["source"]["status"] == "preview" and preview["effective_date"] is None
+    assert preview["source"]["date_kind"] == "publication" and preview["source"]["date"] == "2026-09-24"
+    assert preview["source"] in _evidence_sources(response)
+    assert preview["source"] not in response["official_sources"]
+    assert all(field not in response for field in ("models", "weapons", "abilities"))
+    line, = [line for line in _evidence_facts(tool, response) if "官方预览" in line]
+    assert all(term in line for term in ("T 7", "W 5", "OC 3", "无法据此确认现行正式兵牌或生效日期"))
+    trace = TraceRecorder({tool: lambda: response})
+    trace.wrapped_tools()[tool]()
+    cites = _derive_cites(AgentResult(answer=line, intent="查", tool_calls=[tool]), trace)
+    cite, = [ref for ref in cites if ref.book == "Warhammer Community"]
+    assert cite.term == title and cite.url == preview["source"]["url"] and "公开预览" in cite.section
+    assert _derive_entity_card(trace, None) is None
+    assert "official_preview" not in lookup(price_db, tool, "@mfm:adeptus-custodes:Custodian%20Guard%20Sodality", tmp_path)
+    with closing(sqlite3.connect(price_db)) as conn, conn:
+        conn.execute("UPDATE official_mfm_points SET faction_slug='other' WHERE unit_name=?", (title,))
+    assert "official_preview" not in lookup(price_db, tool, title, tmp_path)
+
+
+@pytest.mark.parametrize("question,include", [
+    ("Custodian Guard Sodality 多少分？", False),
+    ("禁军卫士兄弟会现在多少点？", False),
+    ("禁军卫士兄弟会的分值是多少？", False),
+    ("禁军卫士兄弟会要几 点？", False),
+    ("禁军卫士兄弟会的价格是多少？", False),
+    ("What does Custodian Guard Sodality cost?", False),
+    ("How much is Custodian Guard Sodality?", False),
+    ("禁军卫士兄弟会点数和移动力是多少？", True),
+    ("禁军卫士兄弟会的分值和领导力呢？", True),
+    ("Custodian Guard Sodality 的点数和预览中的耐伤是多少？", True),
+    ("Custodian Guard Sodality points and OC?", True),
+    ("What are the points and movement for Custodian Guard Sodality?", True),
+    ("Custodian Guard Sodality cost and leadership?", True),
+])
+def test_preview_follows_the_question_through_recovery_and_chat(price_db, tmp_path, question, include):
+    title = "Custodian Guard Sodality"
+    with closing(sqlite3.connect(price_db)) as conn, conn:
+        conn.execute("UPDATE official_mfm_points SET unit_name=?, faction_slug='adeptus-custodes', "
+                     "ordinal=ordinal+1000 WHERE unit_name='Kaius'", (title,))
+    response = lookup(price_db, "get_datasheet", title, tmp_path)
+    recorder = TraceRecorder({"get_datasheet": lambda name_or_id: response})
+    llm = ScriptedLLM("查", [{"type": "tool_call", "tool": "get_datasheet", "args": {"name_or_id": title}},
+                            {"type": "final", "content": []}])
+    result = AgentLoop(llm=llm, tools=recorder.wrapped_tools()).run(question, session=SessionContext())
+    assert result.degraded and "官方点数" in result.answer
+    message, = [item for item in llm.next_step_calls[-1] if item["role"] == "tool"]
+    assert ("official_preview" in _render_loop_message(message)["content"]) == include
+    assert ("官方预览" in result.answer) == include
+    assert (response["official_preview"]["source"] in result.sources) == include
+    answer = format_answer(question, result, recorder)
+    assert any(ref.book == "Munitorum Field Manual" for ref in answer.cites)
+    assert any(ref.book == "Warhammer Community" for ref in answer.cites) == include
+    assert "official_preview" in recorder.get_result("get_datasheet")
 
 
 @pytest.fixture

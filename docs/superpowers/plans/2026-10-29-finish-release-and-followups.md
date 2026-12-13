@@ -35,9 +35,9 @@ for the verification and publication boundaries. October recovery steps are hist
 | R9 | Release: PR text, merge, handoff notes | R7, R8 | — | default | M | done 2026-11-28: CI skip fix `820951454` (hosted 5,101 passed / 586 skipped), release notes as PR body, PR #75 merged as a merge commit; CLAUDE.md status, devlog, error-notes, learn-notes and memory updated |
 | F1 | Finish the authority rebuild | R9 | F5-prep, F6, F7 | strongest | XL | done — merged in PR #81 (`c230da568`) |
 | F2 | Staged update + safe weekly job | R9 (F2.1–F2.3); F1 (rest) | F1 (F2.1–F2.3 only) | strongest | L | F2.1–F2.3 merged in PR #80 (`a9836e4b3`); F2.4–F2.5 merged in PR #83 (`ee3745be7`); F2.6 parent rendering and hashed HTML handoff merged in PR #92 (`8310b1361`). Done 2026-12-06: the 04:00 scheduled `wh40k-oracle-update` exited 0 with `complete_pending_review` and `publication=false` (`db_update.log`; `db_sources/staged-updates/20261206T120000-41fa0805f2364afeab86c9c1c2fb1332/`). All 3,301 manifest-listed live inputs matched their pre-run SHA-256 and sealed post-run baseline hashes, including `db/wh40k.sqlite` (`d676a56611e195e1b7075000e3b38ea3781fe136414c8d1a92057b0f3cda662b`, mtime 2026-12-03). Both worker traces recorded zero writes outside the stage. The trial warned `10 个中文别名碰撞` (kept the first mapping); no promotion was performed. |
-| F3 | Adopt current official data (re-baseline) | F2 | — | strongest | L | Open. The December 3 baseline shipped. #119 and #121 merged. The copied search index contains 2,723 entries after historical exclusions. Answer-quality sign-off, live wiki and index installation and data-aware deployment review remain open. |
-| F4 | New Adeptus Custodes codex content | F3 | F5 | strongest | XL | Open. #103, #107 and #120 merged. The v3.8 supplement checks the available prices and preview. Eleven complete current cards and the records for two printed corrections remain unavailable. |
-| F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | Open. The corrected December v1 replay matched all 26 tables and 29,988 rows. The local split-path rollback passed. Separate production review and authorization are outstanding. |
+| F3 | Adopt current official data (re-baseline) | F2 | — | strongest | L | Open. The December 3 baseline shipped. #119 and #121 merged. The reduced index returned 72 of 96 target identities in its first eight results. Both copied databases reproduced 115 scripted answers and 23 mixed lookups. General search coverage, independent answer acceptance and coordinated wiki and index installation remain open. |
+| F4 | New Adeptus Custodes codex content | F3 | F5 | strongest | XL | Open. Both December copies match 28 prices under eleven Chinese and English headings. One preview is available. Eleven complete current cards and the records for two printed corrections remain unavailable. |
+| F5 | Official field ledgers → promotion | R9 (prep), F3 (promote) | F1, F4 | strongest | L | Open. The historical reproduction matched 29,988 rows. Both corrected copies agree on 29,998 rows. Split-path recovery and local Docker rollback passed. Production review and separate authorization remain outstanding. |
 | F6 | Long-tail data gaps and test quality | R9 | F1–F5 | default | M (many small PRs) | Open. F6-only SQLite and details shipped December 10. Enginseer source isolation is implemented. December 13 recheck found 53 unproven and five contradicted items. See [publication receipt and scope](#f6--long-tail-data-gaps-and-test-quality-small-independent-prs). |
 | F7 | Docker restart durability | R7 | anything | default | S | F7.1 start-on-login enabled 2026-11-28; F7.2 runbook `docs/operations/docker-restart.md`; F7.3 verified 2026-11-30 after an unplanned reboot (evidence `finish/F7/F7.3-20261130/`) |
 | F8 | Repo hygiene + CLAUDE.md trim | R9 and approved cleanup scope | — | default | M | Done. #97 archived dated checkpoints. The stash patch and recovery bundle were preserved. Approved cleanup and restoration checks are complete. The local GNHF 0.1.53 launcher merged at `cbf7ae4e7` and leaves the global install unchanged. |
@@ -881,6 +881,15 @@ canonical full-body declarations remains pending a separately reviewed bundle.
    the copied search checks. Both retrieval paths exclude out-of-scope listings
    before ranking. Historical PDF exclusions survive a rebuild and a warm
    search cache no longer returns documents from the preceding store.
+   On restored assets, both retrieval paths excluded all 680 historical
+   identities. A separate 1,438 chunks still need a source decision. Among
+   115 questions, 47 used at least one source under review. The 1,276-entry
+   diagnostic store excludes those chunks. Its first eight results contain
+   the requested identity on 72 of 96 applicable questions, up from 68.
+   The 2,714-entry comparison recovered 74, up from 71. Two targets are
+   still lost when the pending chunks are withheld. Keep both stores isolated. The
+   [evidence replay](../reports/2026-12-13-integration.md#historical-evidence)
+   distinguishes known-ID delivery, natural names and unassisted answers.
 3. Complete live wiki regeneration and lint. Rebuild the vector index if Black
    Library or documents changed
    (`./.venv/Scripts/python.exe ingest.py --rebuild`), and diff document identity
@@ -1027,9 +1036,13 @@ source; tests and lint are green.
    rollback did not cover them.
 8. **December 13.** The [corrected rehearsal](../reports/2026-12-13-integration.md#f5-reproduction-and-rollback)
    verified all 14 restoration stages, logical parity across 26 tables, paired
-   wiki rendering and local recovery at 30 interruption points. Review production
-   backup restoration, writer shutdown, mount behavior, compatible application
-   and index versions and editorial changes before a separately authorized release.
+   wiki rendering and local recovery at 42 interruption points. The updated
+   Docker rehearsal restored all 20 predecessor responses. Packaging rules
+   select 4,974 wiki files and exclude six internal files. The restored
+   website comparison identified 699 changed Markdown bodies. Production checks
+   still need the actual application image, active writers and mounts, a
+   complete compatible index, coordinated rollback and editorial acceptance.
+   The December 10 decision continues to withhold live installation.
 
 **Exit:** promoted with evidence; tests and lint green.
 

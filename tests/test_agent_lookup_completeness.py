@@ -103,6 +103,68 @@ def test_inventory_wire_result_keeps_every_returned_row():
     assert json.loads(wire["content"].split("\n", 1)[1]) == result
 
 
+@pytest.mark.parametrize("synthesis", [True, False])
+def test_faction_inventory_keeps_separate_counts_and_references(catalogue, synthesis):
+    from agent.loop import AgentLoop
+    from tests.test_agent_loop import ScriptedLLM
+    from web_api.formatter import TraceRecorder, format_answer
+
+    url = "https://40k-rules.warhammer-community.com/en/titan-legions"
+    with sqlite3.connect(catalogue) as conn:
+        conn.execute("UPDATE official_mfm_points SET source_url=?", (url,))
+    trace = TraceRecorder({"list_faction_units": lambda faction: tools.list_faction_units(
+        faction, db_path=catalogue, limit=1)})
+    question = "泰坦军团有多少个单位？"
+    steps = [
+        {"type": "tool_call", "tool": "list_faction_units", "args": {"faction": "TL"}},
+        {"type": "final", "content": "查到两张兵牌。" if synthesis else []},
+    ]
+    result = AgentLoop(ScriptedLLM("查", steps), tools=trace.wrapped_tools()).run(question)
+    reply = format_answer(question, result, trace)
+    assert reply.degraded is not synthesis
+    assert any(cite.book == "L3 结构库 · Adeptus Titanicus" for cite in reply.cites)
+    assert any(cite.section == "TITANICUS TRAITORIS" and cite.page == 2 for cite in reply.cites)
+    assert any(cite.url == url and "2026-09-14" in cite.section for cite in reply.cites)
+    if not synthesis:
+        for text in (result.answer, result.prior_evidence.text):
+            assert "结构库现役兵牌共 2" in text and "本页 1" in text and "Reaver Titan" in text
+            assert "3 个不同单位名称" in text and "2026-09-14" in text
+            assert "TITANICUS TRAITORIS" in text and "共享" in text
+            assert "Old Titan" not in text and "SOURCE ONLY TITAN" not in text
+
+
+def test_empty_faction_inventory_is_scoped_and_does_not_adopt_foreign_sources(catalogue):
+    from agent.loop import AgentLoop
+    from tests.test_agent_loop import ScriptedLLM
+    from web_api.formatter import TraceRecorder, format_answer
+
+    record = tools.list_faction_units("ORK", db_path=catalogue)
+    other = tools.list_faction_units("TL", db_path=catalogue)
+    record.update(official_pages=other["official_pages"], shared_datasheets=other["shared_datasheets"])
+    trace = TraceRecorder({"list_faction_units": lambda faction: record})
+    steps = [{"type": "tool_call", "tool": "list_faction_units", "args": {"faction": "ORK"}},
+             {"type": "final", "content": []}]
+    result = AgentLoop(ScriptedLLM("查", steps), tools=trace.wrapped_tools()).run("Orks")
+    assert "Orks" in result.answer and "结构库现役兵牌共 0" in result.answer
+    assert "TITANICUS" not in result.answer and "titan-legions" not in result.answer
+    assert [cite.book for cite in format_answer("Orks", result, trace).cites] == ["L3 结构库 · Orks"]
+
+
+@pytest.mark.parametrize("broken", [
+    {"found": False}, {"database_count": True}, {"database_count": -1}, {"scope": "history"},
+    {"faction_id": ""}, {"error": True},
+])
+def test_invalid_faction_inventory_cannot_supply_counts_or_citations(catalogue, broken):
+    from agent.loop import AgentResult, _has_usable_evidence
+    from web_api.formatter import TraceRecorder, format_answer
+
+    record = dict(tools.list_faction_units("TL", db_path=catalogue), **broken)
+    trace = TraceRecorder({"list_faction_units": lambda faction: record})
+    trace.wrapped_tools()["list_faction_units"](faction="TL")
+    assert not _has_usable_evidence("list_faction_units", record)
+    assert not format_answer("TL", AgentResult(answer="", intent="查"), trace).cites
+
+
 def test_duplicate_canonical_ids_fail_closed(tmp_path):
     from wiki_engine.operations.query_op import find_entity_by_id, load_index
     (tmp_path / "index.md").write_text(

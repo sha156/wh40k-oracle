@@ -165,6 +165,11 @@ _NEXT_STEP_CONTRACT = """你是「铁幕」，战锤40K规则参谋（现行第1
   MFM 抓取日仅用于所引点数，不是生效日，也不能给兵牌正文定年。记录修订日、预览发布日期和本地缓存
   修改日各有其范围；只有 mfm_checked_at 时，那是未匹配检查的日期。date 为空时明说来源没有记录日期。
   recorded_body_overlay 只证明相关补录或修订的出处，不能作为整张底稿的出处。
+  historical_profiles 的 mirror_export_update 是第10版历史镜像的更新日，仅适用于匹配的英文属性和装备。
+  引用时写明镜像更新日和完整现行兵牌未核实。不得用它给原书、技能、译文、点数或后续修订定年。
+  historical_abilities 单独核对了第10版历史技能。仅当 named_abilities 为真时可给结构库英文技能正文标注
+  镜像更新日，parameters 只证明列出的历史参数。译文和现行版本未核实，不得当作现行规则。
+  official_preview 只证明预览图中列出的属性。引用时写明这是公开预览，发布日期不代表正式兵牌生效日。
   stat_amendment 只证明标明的属性改动；matched_play_start 是原文列出的配对游戏启用日期。
 - **工具查不到 ≠ 该事物不存在**。工具返回 "found": false / "unresolved" / 「未找到」时，
   只说明这条查询路径没命中，必须换工具或换名字再查一次（get_datasheet / entity_resolver /
@@ -595,6 +600,10 @@ def _render_loop_message(msg: Dict[str, Any]) -> Optional[Dict[str, str]]:
                     content = _serialized(payload)
                 if len(content) > _TOOL_MESSAGE_LIMIT:
                     content = _pack_datasheet_payload(payload)
+            elif name == "get_weapon_profile" and isinstance(payload, dict) and payload.get("sources"):
+                payload = payload.copy()
+                citations = {"sources": payload.pop("sources")}
+                content = _pack_mapping_payload(payload, name)
             elif isinstance(payload, dict) and not isinstance(payload.get("passages"), list):
                 content = (_pack_price_payload(payload) if name == "calc_points"
                            else _pack_mapping_payload(payload, name))

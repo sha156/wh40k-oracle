@@ -34,12 +34,17 @@ def active_pdf_digest(path: Path) -> str | None:
     return digest
 
 
+def held_pdf(metadata: dict) -> bool:
+    """Use the ingest boundary for older indexes, including entries without PDF hashes."""
+    name = str(metadata.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1].casefold()
+    return name in HISTORICAL_PDFS or metadata.get("raw_pdf_sha256") in HISTORICAL_PDFS.values()
+
+
 def check_incremental_sources(documents) -> None:
     """A legacy store cannot prove a held PDF was removed by refreshing unrelated documents."""
     for document in documents:
-        metadata = document.metadata
-        name = str(metadata.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1].casefold()
-        if name in HISTORICAL_PDFS or metadata.get("raw_pdf_sha256") in HISTORICAL_PDFS.values():
+        if held_pdf(document.metadata):
+            name = document.metadata.get("source", "")
             raise ValueError(f"Historical or unverified PDF in input index, rebuild on a copy: {name}")
 
 

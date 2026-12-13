@@ -48,6 +48,20 @@ AGENTS_MFM = "1f4a879e56413fbd27fda83d37c8f998dde70235dd9cf8e634b801d45d0b4a4e"
 FROZEN_DB = "d676a56611e195e1b7075000e3b38ea3781fe136414c8d1a92057b0f3cda662b"
 GUARD_RECEIPT = "132e12f6db9c537224895742e0dbcca99cb20c2645d43bca9eca8c61297e9741"
 ERRATA_RECEIPT = "d7dc1b9d3ff10d6c2cf1a67b0a3c97d8bdfe6fe08646ddcc094977c87c26f5a4"
+SUPERSEDED_EXCERPTS = {
+    ("17", "en", "28fd9a69ffe7ec8463199e4b5dfda93b6daf30692008fd5cf28bbec4bbfb8acd", 26):
+        ("3a80579c7677cf258646b17904489a55b918e7013770a68445b1c5c503a7ca7b",
+         "b90dd5ccfd0540b70a9f75270cf8bd3082814e9dbb3555e2a96f3f881cf4e8b1", 27),
+    ("17", "zh", "fad3daa511bade56cf6744e56fa120ff6b0d865d49914eb1f620ea43fe91ce27", 8):
+        ("9e9e3cc2ffc2c8fc065cf6c6c3a659d416aa94c949eb038d62dc5a9b791af0e0",
+         "5f6bf8a6025ef1dfef5dde5fba82aec83de04c42f6d500b081147cca2c78e761", 9),
+}
+CUSTODES_NOTICES = {
+    "en": ("1adb1ccfde5c11b2e521a6cbe740095ecf3340954c8b1fbfd19f09876afa2357",
+           "be6a70259d0395ea560865246ce2f8f6dd6059b09c6fcb772ba493792f14f246"),
+    "zh": ("2394a43b3099d595c88c5c996a5a3f4e3eaabc8c3c7ae74b3cd01875eaf86482",
+           "0dc04bd32cf6632541ba7eefd51cde13082b4b1106b81b6c4e5d9338383f6da9"),
+}
 
 
 def digest(raw: bytes) -> str:
@@ -454,19 +468,60 @@ def stage(evidence: Path, agents_mfm: Path, errata_receipt: Path, output: Path) 
         lock.unlink()
 
 
-def select_documents(bundle: Path, locale: str, scope: str = "general", listing: str | None = None) -> list[dict]:
-    if locale not in LANGUAGES or scope not in SCOPES or (listing is not None and listing not in LISTINGS):
-        raise ValueError("unknown locale, scope or listing")
+def snapshot_documents(bundle: Path) -> list[dict]:
+    """Read the original inventory for audit, before applying later source decisions."""
     manifest = json.loads((bundle / MANIFEST).read_bytes())
     if manifest.get("version") != 1:
         raise ValueError("unsupported adoption manifest version")
     data = verified_bytes(bundle / CORPUS, manifest["corpus_sha256"])
+    return [json.loads(line) for line in data.splitlines()]
+
+
+def _apply_supersession(doc: dict) -> None:
+    meta = doc["metadata"]
+    key = (meta["listing_id"], meta["locale"], meta.get("sha256"), meta.get("page"))
+    decision = SUPERSEDED_EXCERPTS.get(key)
+    if decision is None or meta["scope"] == "history":
+        return
+    expected, replacement, page = decision
+    if (meta["scope"] != "matched_play" or meta.get("evidence_kind") != "reviewed_excerpt"
+            or digest(doc["page_content"].encode("utf-8")) != expected):
+        raise ValueError("Unexpected content for superseded excerpt")
+    meta.update(scope="history", status="historical", superseded_on="2026-12-09",
+                superseding_pdf_sha256=replacement, superseding_page=page)
+
+
+def _custodes_notice(doc: dict) -> None:
+    meta = doc["metadata"]
+    if (meta["listing_id"] != "01" or meta["scope"] != "errata" or meta.get("page") != 1
+            or meta.get("evidence_kind") != "reviewed_excerpt"):
+        return
+    locale = meta["locale"]
+    printed, notice = CUSTODES_NOTICES[locale]
+    if meta.get("sha256") != printed:
+        return
+    claims = json.loads(POLICY.read_bytes())["claims"]["01"]
+    if not any(doc["page_content"] == f"{heading}\n{summary}"
+               for language, page, scope, heading, summary in claims
+               if language == locale and page == 1 and scope == "errata"):
+        raise ValueError("Unreviewed Custodes correction")
+    meta["corroboration"] = {
+        "url": f"https://40k-rules.warhammer-community.com/{locale}/adeptus-custodes/updates",
+        "sha256": notice, "version": "1.6", "date": "2026-10-23", "date_kind": "update_log_entry",
+        "scope": "printed_correction", "current_card_verified": False,
+    }
+
+
+def select_documents(bundle: Path, locale: str, scope: str = "general", listing: str | None = None) -> list[dict]:
+    if locale not in LANGUAGES or scope not in SCOPES or (listing is not None and listing not in LISTINGS):
+        raise ValueError("unknown locale, scope or listing")
     matches = []
-    for line in data.splitlines():
-        doc = json.loads(line)
+    for doc in snapshot_documents(bundle):
+        _apply_supersession(doc)
         meta = doc["metadata"]
         if (meta["locale"] == locale and meta["scope"] == scope
                 and (listing is None or meta["listing_id"] == listing)):
+            _custodes_notice(doc)
             matches.append(doc)
     return matches
 

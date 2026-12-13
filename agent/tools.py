@@ -22,7 +22,7 @@ from typing import Any, Callable, Dict, List, Optional
 from db_compile.calc_points import UnitPoints, calc_points as _calc_points_impl
 from db_compile.entity_resolver import EntityResolver, _FACTION_QUALIFIED, load_unit_aliases
 from db_compile.lifecycle import Lifecycle, read_only
-from db_compile.tool_provenance import body_sources, citation, with_ledger_points_sources
+from db_compile.tool_provenance import body_sources, citation, public_profile_preview, with_ledger_points_sources
 from wiki_engine.models import WikiIndexEntry, WikiPage, WikiPageFrontmatter, slugify
 from wiki_engine.lifecycle import current_page
 from wiki_engine.operations.query_op import (
@@ -272,6 +272,10 @@ def _source_price_result(name: str, db_path: Optional[Path],
               "official_sources": price["price_sources"]}
     if archived:
         result["historical_record"] = archived
+    elif not reserved:
+        preview = public_profile_preview(price["name_en"], price["faction_slug"])
+        if preview:
+            result["official_preview"] = preview
     return result
 
 
@@ -564,7 +568,7 @@ def get_entity(
     if archived_matches and len(archived_matches) == len(matches):
         return {"found": False, "page": None, "reason": "historical_only",
                 "note": "只匹配到历史资料。请使用准确 ID 或历史查询。"}
-    price =_source_price_result(name_or_id, path, resolver)
+    price = _source_price_result(name_or_id, path, resolver)
     if price is not None:
         return price
     archived = _archived_record(name_or_id, resolver=resolver)
@@ -867,8 +871,10 @@ def _with_exact_mfm_history(value: UnitPoints, db_path: Path) -> UnitPoints:
 def _published_mfm_links(unit: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Keep the existing citation consumer payload alongside the dated evidence."""
     if unit.get("official_prices"):
-        return [{"url": row["source_url"], "fetched_at": row["fetched_at"]}
-                for row in unit["official_prices"]]
+        links = [{"url": row["source_url"], "fetched_at": row["fetched_at"]}
+                 for row in unit["official_prices"]]
+        return links + [source for source in unit.get("price_sources", [])
+                        if source.get("scope") == "localized_price_heading"]
     return [{"url": source["url"], "fetched_at": source.get("fetched_at")}
             for source in unit.get("points_sources", [])
             if source["status"] == "published_snapshot" and source.get("url")]
@@ -915,6 +921,12 @@ def calc_points(
     units: List[Dict[str, Any]] = []
     unresolved: List[str] = []
     ambiguous_queries: List[str] = []
+
+    def reject_selector(query, error):
+        units.append({"unit_id": None, "name_en": None, "points": None,
+                      "query": str(query), "unresolved": True, "note": str(error)})
+        unresolved.append(str(query))
+
     for query, r in zip(unit_list, results):
         homonym = _battle_sisters_ambiguity(str(query), db_path)
         if homonym:
@@ -941,9 +953,7 @@ def calc_points(
             try:
                 selected = exact_unit(db_path, query)
             except PriceSelectorError as exc:
-                units.append({"unit_id": None, "name_en": None, "points": None,
-                              "query": str(query), "unresolved": True, "note": str(exc)})
-                unresolved.append(str(query))
+                reject_selector(query, exc)
                 continue
             except ValueError:  # A reserved selector on an older DB stays unresolved.
                 selected = None
@@ -977,6 +987,9 @@ def calc_points(
             # never substitute a fuzzy variant or resolve ambiguous prices to old ones.
             try:
                 official = exact_unit(db_path, archived["name_en"]) if archived["name_en"] else None
+            except PriceSelectorError as exc:
+                reject_selector(query, exc)
+                continue
             except ValueError:  # Older databases may not have the complete ledger.
                 official = None
             from db_compile.source_archive import archive_price_identity_matches
@@ -1001,6 +1014,9 @@ def calc_points(
         try:
             official = (None if canonical_qualified and canonical_qualified.confidence == "exact"
                         else exact_unit(db_path, str(query)))
+        except PriceSelectorError as exc:
+            reject_selector(query, exc)
+            continue
         except ValueError:  # Databases built before the full ledger remain supported.
             official = None
         resolved = _resolve_for_points(str(query), resolver)

@@ -14,7 +14,11 @@ import re
 from typing import Any, Callable, Dict, List, Optional, Protocol
 
 from agent.answer_notes import clean_answer, distinct_notes, qualify_answer, qualify_sections
-from agent.loop import AgentLoop, AgentResult, _evidence_qualifiers, _evidence_unit_rows, _stat_source_labels
+from agent.datasheet_facts import ability_source
+from agent.loop import (
+    AgentLoop, AgentResult, _capture_day, _equipment_history, _evidence_qualifiers, _evidence_unit_rows,
+    _faction_inventory, _scope_preview, _stat_source_labels,
+)
 from web_api.contract import (
     Answer, CalcStep, Cite, Cta, Sensitivity, TraceStep, Verdict,
 )
@@ -64,6 +68,7 @@ def _historical_records(recorder: TraceRecorder) -> List[Dict[str, Any]]:
 
 def _derive_cites(
     result: AgentResult, recorder: TraceRecorder, quote_pages: tuple[tuple[str, int], ...] = (),
+    *, question: str = "",
 ) -> List[Cite]:
     """从工具证据与检索来源确定性抽引用；去重编号。诚实：无页码不编页码。"""
     cites: List[Cite] = []
@@ -77,6 +82,16 @@ def _derive_cites(
         seen.add(key)
         cites.append(Cite(n=len(cites) + 1, book=book, page=page,
                           section=section, term=term, wiki=wiki, url=url))
+
+    def _profile_term(term, carrier):
+        faction = carrier.get("faction") or carrier.get("faction_id") or "未知阵营"
+        return f"{term} · {faction} · {carrier['unit_id']}"
+
+    for inventory in recorder.get_results("list_faction_units"):
+        for source in _faction_inventory(inventory)[1]:
+            _add(source.get("book") or source.get("name"), page=source.get("page"),
+                 section=source.get("section"), url=source.get("url"), term=source.get("term"),
+                 capture_date=source.get("capture_date"))
 
     # 关键词定义页（核心规则术语）——provenance，非伪造页码
     for kw_res in recorder.get_results("get_keyword_definition"):
@@ -92,6 +107,9 @@ def _derive_cites(
             ds = ds_res["datasheet"]
             unit = str(ds.get("name_en") or "")
             _add("L3 结构库 · " + str(ds.get("faction") or "未知"), term=unit, section="属性块")
+            if ability := ability_source(ds_res, question):
+                _add(ability["name"], term=_profile_term(unit, ds), url=ability["url"],
+                     section=f"历史技能（镜像更新日 {ability['date']}，现行版本未核实）")
             # Only the recorded tool can supply scoped stat sources. A model's
             # bibliography or an MFM capture is not evidence for a card field.
             for model in ds.get("models") or []:
@@ -99,7 +117,12 @@ def _derive_cites(
                     continue
                 for source, label, version, date in _stat_source_labels(ds_res.get("body_sources"), model):
                     url = source.get("url")
-                    _add(source["name"], page=source.get("page"), term=unit,
+                    term = unit
+                    if source.get("scope") == "historical_profiles":
+                        if not ds.get("unit_id"):
+                            continue
+                        term = _profile_term(unit, ds)
+                    _add(source["name"], page=source.get("page"), term=term,
                          section=f"{label}{version}{date}", url=url if isinstance(url, str) else None)
 
     # 武器按名直查：一条武器行的属性属于具体持有单位，逐单位列出处。
@@ -107,10 +130,13 @@ def _derive_cites(
         if isinstance(weapon_res, dict) and weapon_res.get("found"):
             for match in weapon_res.get("matches") or []:
                 unit = match.get("unit") or {}
-                _add("L3 结构库 · " + str(unit.get("faction") or "未知"),
-                     term="{} · {}".format(match.get("name_en") or match.get("name_zh") or "",
-                                           unit.get("name_en") or unit.get("name_zh") or ""),
-                     section="武器属性")
+                term = "{} · {}".format(match.get("name_en") or match.get("name_zh") or "",
+                                        unit.get("name_en") or unit.get("name_zh") or "")
+                _add("L3 结构库 · " + str(unit.get("faction") or "未知"), term=term, section="武器属性")
+                history = _equipment_history(weapon_res.get("sources") or [], unit.get("unit_id"))
+                for source, label, version, date in _stat_source_labels(history, {}):
+                    _add(source["name"], term=_profile_term(term, unit), section=f"{label}{version}{date}",
+                         url=source.get("url"))
 
     # A merged wiki card is also structured evidence. Without its own citation
     # the structurer can only attach unrelated PDF pages to card-specific facts.
@@ -126,9 +152,22 @@ def _derive_cites(
     for evidence in (recorder.get_results("calc_points") + recorder.get_results("get_datasheet")
                      + recorder.get_results("get_entity")):
         if isinstance(evidence, dict):
+            preview = _scope_preview(evidence, question).get("official_preview")
+            if preview:
+                source = preview["source"]
+                _add(source["name"], term=preview["title"], url=source["url"],
+                     section=f"官方公开预览 · 发布日 {source['date']} · 正式兵牌和生效日期未核实")
             for source in evidence.get("official_sources", []):
-                _add("Munitorum Field Manual", section="官方当前点数",
-                     url=source.get("url"))
+                if source.get("scope") == "localized_price_heading":
+                    _add("Munitorum Field Manual", section="中文点数表名称",
+                         term=source["title"], url=source["url"])
+                    continue
+                url = source.get("url")
+                day = None
+                if isinstance(url, str) and _MFM_URL.fullmatch(url):
+                    day = _capture_day(source.get("fetched_at") or source.get("captured_at"))
+                section = f"官方点数快照 · 抓取日 {day}" if day else "官方当前点数"
+                _add("Munitorum Field Manual", section=section, url=url, capture_date=day)
     for evidence in recorder.get_results("calc_points"):
         if not isinstance(evidence, dict) or not evidence.get("found"):
             continue
@@ -456,7 +495,8 @@ def format_answer(
     procedure = None if agent_result.degraded or source_procedure else procedural_evidence(
         question, recorder.get_results("rag_search"))
     quotes = procedure.quotes if procedure else ()
-    cites = _derive_cites(agent_result, recorder, tuple((quote.book, quote.page) for quote in quotes))
+    cites = _derive_cites(agent_result, recorder, tuple((quote.book, quote.page) for quote in quotes),
+                          question=question)
     entity_card = _derive_entity_card(recorder, hot_weapon)
     cta = _derive_cta(recorder, agent_result.intent)
     degraded = bool(agent_result.degraded)
@@ -501,10 +541,10 @@ def format_answer(
             cited_quote = f"{quote.sentence} [{citation}]"
             if not any(cited_quote in paragraph for paragraph in (lede, *paragraphs)):
                 paragraphs.append(f"**规则原文 · {quote.heading}** — {cited_quote}")
-    elif structurer is not None:
+    elif structurer is not None and not (degraded and agent_result.prior_evidence):
         stage = "evidence"
         try:
-            evidence = _evidence_digest(recorder)
+            evidence = _evidence_digest(recorder, question=question)
             stage = "provider"
             structured = structurer.structure(
                 question, prose, evidence,
@@ -594,7 +634,7 @@ def _derive_entity_card(recorder: TraceRecorder, hot_weapon: Optional[str]):
     return build_entity_card(ds_res, hot_weapon)
 
 
-def _evidence_digest(recorder: TraceRecorder, limit: int = 2000) -> str:
+def _evidence_digest(recorder: TraceRecorder, limit: int = 2000, *, question: str = "") -> str:
     """Budget bulk evidence; whole per-subject coverage notes are never cut.
 
     limit is a soft bulk budget when mandatory qualifiers exceed it. The agent
@@ -647,6 +687,7 @@ def _evidence_digest(recorder: TraceRecorder, limit: int = 2000) -> str:
             ))
             scopes.add(scope)
     for name, res in recorder.last_result.items():
+        res = _scope_preview(res, question)
         try:
             blob = json.dumps(res, ensure_ascii=False, default=str)
         except Exception:

@@ -452,7 +452,14 @@ class SectionLane:
                         hops[node] = depth
                         following.append(node)
             frontier = following
-        pool = sorted(hops, key=lambda node: hops[node])[:MAX_POOL]
+        parts = question_parts(query)
+        pool = sorted(hops, key=lambda node: hops[node])
+        if parts and len(pool) > MAX_POOL:
+            anchor_count = sum(depth == 0 for depth in hops.values())
+            reserve = min(MAX_SECTIONS, len(pool) - anchor_count)
+            keep = min(anchor_count, max(explicit, MAX_POOL - reserve))
+            pool = pool[:keep] + pool[anchor_count:]
+        pool = pool[:MAX_POOL]
 
         def delivered_whole(section: Section) -> bool:
             return ((section.book, section.key) not in required
@@ -476,7 +483,8 @@ class SectionLane:
         # Give the best match for each subquestion room, along with the best
         # child of a chapter those matches refer to (e.g. a subsequent step in
         # a sequence). The runner-up may otherwise crowd out the referenced rule.
-        parts = question_parts(query) if values is not None else []
+        if values is None:
+            parts = []
         priority = {}
         for part in parts:
             part_scores = _Scorer(embedding, part, self._embeddings).scores(flat)
