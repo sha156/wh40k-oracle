@@ -20,12 +20,15 @@ def rebuilt_aliases(tmp_path):
         ("000002790", "Repulsor Executioner", "SM", "处刑者突击艇"),
         ("000000381", "Strike Squad", "GK", "打击者⼩队"),
         ("000000411", "Strike Team", "TAU", "打击小队"),
+        ("000001396", "Tech-Priest Enginseer", "AM", "工造修士"),
+        ("000000840", "Tech-priest Enginseer", "AdM", "技术祭司机械教士"),
     ]
     with closing(sqlite3.connect(db)) as conn, conn:
         for ddl in ALL_DDL:
             conn.executescript(ddl)
         conn.executemany("INSERT INTO factions (id, name) VALUES (?, ?)", [
             ("SM", "Space Marines"), ("GK", "Grey Knights"), ("TAU", "T’au Empire"),
+            ("AM", "Astra Militarum"), ("AdM", "Adeptus Mechanicus"),
         ])
         for cid, en, faction, zh in cards:
             conn.execute("INSERT INTO datasheets (id, name, faction_id) VALUES (?, ?, ?)",
@@ -41,12 +44,16 @@ def rebuilt_aliases(tmp_path):
         {"unitEnglishName": "Strike Squad", "unitName": "打击者⼩队"},
     ], ensure_ascii=False), encoding="utf-8")
     assert stage_aliases_blackforum(UpdateConfig(db=db, blacklibrary_cache=cache, offline=True)).ok
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute("INSERT INTO aliases (alias, canonical_id, lang, source) VALUES (?, ?, 'zh', 'blackforum')",
+                     ("技术祭司机械教士", "000001396"))
     return db
 
 
 @pytest.mark.parametrize("alias, candidates", [
     ("反击者突击艇", {"Repulsor (Space Marines)": "000002721", "Repulsor (Black Templars)": "000002791"}),
     ("打击小队", {"Strike Squad (GK)": "000000381", "Strike Team (TAU)": "000000411"}),
+    ("技术祭司机械教士", {"Tech-Priest Enginseer (AM)": "000001396", "Tech-priest Enginseer (AdM)": "000000840"}),
 ])
 def test_reviewed_aliases_list_requeryable_cards_after_alias_rebuild(rebuilt_aliases, tmp_path, alias, candidates):
     resolver = EntityResolver(db_path=rebuilt_aliases)
@@ -78,6 +85,10 @@ def test_reviewed_aliases_list_requeryable_cards_after_alias_rebuild(rebuilt_ali
     ("打击小队 (TAU)", "000000411"),
     ("T'au Empire 打击小队", "000000411"),
     ("打击小队（钛帝国）", "000000411"),
+    ("技术祭司机械教士 (AM)", "000001396"),
+    ("技术祭司机械教士 (AdM)", "000000840"),
+    ("技术祭司机械教士（机械修会）", "000000840"),
+    ("工造修士", "000001396"),
 ])
 def test_faction_context_selects_exact_datasheet(rebuilt_aliases, query, cid):
     resolver = EntityResolver(db_path=rebuilt_aliases)
@@ -101,4 +112,5 @@ def test_reviewed_aliases_do_not_expand_to_one_card_in_classic_search(rebuilt_al
     expansions = load_alias_expansions(rebuilt_aliases)
     assert "反击者突击艇" not in expansions
     assert "打击小队" not in expansions
+    assert "技术祭司机械教士" not in expansions
     assert expansions["打击者⼩队"] == "Strike Squad"

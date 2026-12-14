@@ -527,6 +527,10 @@ def _pack_price_payload(payload: Dict[str, Any]) -> str:
     for unit in reduced["units"]:
         if not (unit.get("points_only") and unit.get("ambiguous") and unit.get("candidates")):
             units.append(unit)
+            for subject in (unit, *unit.get("same_name_other_factions", [])):
+                for source in subject.get("points_sources", []):
+                    if source.get("status") == "published_snapshot" and source.get("url"):
+                        links.append({"url": source["url"], "fetched_at": source.get("fetched_at")})
             continue
         candidates = []
         for candidate in unit["candidates"]:
@@ -543,7 +547,11 @@ def _pack_price_payload(payload: Dict[str, Any]) -> str:
             candidates.append(candidate)
         units.append({**unit, "candidates": candidates})
     compact = {**reduced, "units": units}
-    if links and all(link in links for link in compact.get("official_sources", [])):
+    unique_links = []
+    for link in links:
+        if link not in unique_links:
+            unique_links.append(link)
+    if unique_links and unique_links == compact.get("official_sources"):
         compact.pop("official_sources", None)
     text = json.dumps(compact, ensure_ascii=False, default=_json_default, separators=(",", ":"))
     if len(text) <= _TOOL_MESSAGE_LIMIT:

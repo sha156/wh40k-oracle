@@ -82,7 +82,7 @@ def _stage_handoff(baseline: Path, db: Path, refined: Path, workspace: Path) -> 
     for stage in (entities, units, result):
         shutil.copytree(baseline, stage)
 
-    entity_report = generate_entities(db, entities)
+    entity_report = generate_entities(db, entities, use_ledger_prices=False)
     unit_reports = generate_units(db, units, only='WE', include_price_schedule=False)
     if entity_report['conflicts'] or any(report['conflicts'] for report in unit_reports):
         raise ValueError('The F3 generators reported protected page conflicts')

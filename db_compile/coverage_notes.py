@@ -13,6 +13,19 @@ from dataclasses import dataclass
 from db_compile.source_coverage import resolve_coverage
 
 
+RUINATOR_ID = "000004134"
+LANCE_HOLD = (
+    "Knight Ruinator (毁灭者骑士), Darkflame Lance (黑炎光矛): historical profiles only. "
+    "The 2026-06-13 mirror differs from the 2026-08-26 v1.2 summary. "
+    "The latter was superseded on 2026-12-09. Current profile pending verification "
+    "(Chaos Knights v1.3, EN p. 27, ZH p. 9)."
+)
+
+
+def held_profile(unit_id: str, name: str) -> bool:
+    return unit_id == RUINATOR_ID and name.casefold() in ("darkflame lance", "黑炎光矛")
+
+
 class CoverageError(ValueError):
     """An explicit declaration is invalid; callers must not use legacy fallback."""
 
@@ -93,7 +106,10 @@ def _resolve(conn: sqlite3.Connection, **identity: str | None) -> dict | None:
 def coverage_note(conn: sqlite3.Connection, **identity) -> str | None:
     """Resolve one strict canonical/source-only identity, or preserve legacy None."""
     record = _resolve(conn, **identity)
-    return describe_coverage(record) if record is not None else None
+    note = describe_coverage(record) if record is not None else None
+    if identity.get("unit_id") == RUINATOR_ID:
+        return LANCE_HOLD + (" " + note if note else "")
+    return note
 
 
 @dataclass(frozen=True)
@@ -114,6 +130,11 @@ def body_support(conn: sqlite3.Connection, *, required_fields: Collection[str],
     identity are checked by the strict registry before any consumer assembly.
     """
     record = _resolve(conn, **identity)
+    if identity.get("unit_id") == RUINATOR_ID and "weapons" in required_fields:
+        note = LANCE_HOLD
+        if record is not None:
+            note += " " + describe_coverage(record)
+        return BodySupport(False, note, "profile_pending_review")
     if record is None:
         return BodySupport(True)
     body = record["body"]

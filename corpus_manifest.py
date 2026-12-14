@@ -26,11 +26,13 @@ SOURCE_METADATA_FIELDS = ("status", "scope", "effective_date")
 
 
 def blacklibrary_searchable(metadata: dict) -> bool:
-    """Exclude undated history and unreviewed Enginseer overlays, including old indexes."""
+    """Exclude undated history, superseded profiles and unreviewed overlays in all indexes."""
     if metadata.get("source") != "blacklibrary":
         return True
     identity = metadata.get("canonical_id")
     source = str(metadata.get("source_id", ""))
+    if identity == "000004134" or source == "1052" or (not identity and metadata.get("unit") == "毁灭者骑士"):
+        return False
     if identity == "000000148" and source == "2904":
         return False
     if identity in ("000001396", "000000840") or source in ("214", "598"):

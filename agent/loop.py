@@ -11,6 +11,7 @@ LLMClient 是本模块与具体 LLM 供应商之间的边界：真实实现（de
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -141,6 +142,15 @@ class AgentResult:
     degraded: bool = False
     sources: List[Dict[str, Any]] = field(default_factory=list)
     prior_evidence: Optional[PriorToolEvidence] = None
+    unverified_search: bool = False
+    answer_scopes: tuple[str, ...] = ()
+
+    @property
+    def chat_answer(self) -> str:
+        """Keep raw retrieval available for resynthesis without treating hits as a resolved card."""
+        if self.unverified_search and self.prior_evidence:
+            return self.prior_evidence.text
+        return self.answer
 
 
 def _validate_action(step: Any) -> None:
@@ -308,10 +318,61 @@ def _name_lookup_scope(tool_name: str, args: Mapping[str, Any], result: Any) -> 
                       if isinstance(item, str) and item.strip() and len(item) <= 160]
             if labels:
                 return f"「{name}」有多个可能的匹配。请确认完整名称或阵营，例如{'、'.join(labels[:6])}。"
-    if (tool_name == "get_datasheet" and result.get("found") is False
+    if (tool_name in ("get_entity", "entity_resolver") and resolution.get("confidence") == "none"
+            and not resolution.get("historical_record")) or (
+            tool_name == "get_datasheet" and result.get("found") is False
             and result.get("reason") in (None, "ambiguous", "near_miss_only")):
         return f"结构库未解析名称「{name}」。请确认完整名称或阵营。"
     return ""
+
+
+def _lookup_key(value: Any) -> str:
+    if not isinstance(value, str):
+        return ""
+    return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+
+
+@dataclass(frozen=True)
+class _PendingLookup:
+    note: str
+    choices: frozenset[str]
+
+
+def _update_lookups(pending: dict[str, _PendingLookup], tool: str, args: Mapping[str, Any],
+                    result: Any) -> None:
+    if not isinstance(result, dict) or result.get("error"):
+        return
+    if tool == "calc_points":
+        if result.get("found") and isinstance(result.get("unresolved"), list):
+            for subject in result["unresolved"]:
+                if key := _lookup_key(subject):
+                    note = f"结构库未解析名称「{' '.join(subject.split())[:160]}」。请确认完整名称或阵营。"
+                    pending.setdefault(key, _PendingLookup(note, frozenset()))
+        return
+    if tool not in ("entity_resolver", "get_entity", "get_datasheet"):
+        return
+    key = _lookup_key(args.get("name" if tool == "entity_resolver" else "name_or_id"))
+    if not key:
+        return
+    resolution = result.get("resolved_via")
+    if not isinstance(resolution, dict):
+        resolution = result
+    if note := _name_lookup_scope(tool, args, result):
+        candidates = resolution.get("candidates")
+        if not isinstance(candidates, list) or resolution.get("suggestions") or result.get("suggestions"):
+            candidates = []
+        pending[key] = _PendingLookup(note, frozenset(_lookup_key(item) for item in candidates))
+    elif ((result.get("found") or result.get("canonical_id")) and not result.get("ambiguous")
+          and resolution.get("confidence", "exact") == "exact"):
+        for subject, lookup in list(pending.items()):
+            if key == subject or key in lookup.choices:
+                del pending[subject]
+
+
+def _search_mentions(query: str, subject: str) -> bool:
+    if not query:
+        return False
+    return bool(re.search(r"(?<![a-z0-9])" + re.escape(subject) + r"(?![a-z0-9])", query))
 
 
 _EVIDENCE_PASSAGE_BUDGET = 2600
@@ -384,14 +445,19 @@ def _rag_evidence_facts(
             if max_passages == 0:
                 break
             max_passages -= 1
-        citation = "《{}》第{}页".format(passage.get("book", "未知"), passage.get("page", "?"))
+        citation = "《{}》".format(passage.get("book", "未知"))
+        page = str(passage.get("page"))
+        numbered = re.fullmatch(r"[1-9][0-9]{0,6}", page)
+        if numbered:
+            citation += f"第{page}页"
         fact = _evidence_excerpt(citation, text)
         if len(fact) + bullet_size > remaining:
             if facts:
                 continue
             label = f"{citation}：\n\n"
             fact = label + _truncate_evidence_excerpt(
-                text, remaining - len(label) - bullet_size, "（节选，完整原文见所引页码）",
+                text, remaining - len(label) - bullet_size,
+                "（节选，完整原文见所引页码）" if numbered else "（节选，完整原文见所引来源）",
             )
         facts.append(fact)
         remaining -= len(fact) + bullet_size
@@ -415,13 +481,31 @@ def _capture_day(value):
     return day if value[:10] == day else None
 
 
-def _published_price_note(record):
-    days = {_capture_day(source.get("date")) for source in record.get("points_sources") or []
-            if isinstance(source, dict) and source.get("name") == "Munitorum Field Manual (MFM)"
-            and source.get("status") == "published_snapshot" and source.get("date_kind") == "snapshot_capture"}
+def _price_tier(sources, cost):
+    from db_compile.mfm import is_base_tier
+
+    labels = set()
+    for source in sources:
+        for row in source.get("tiers") or []:
+            if not isinstance(row, dict) or row.get("cost") != cost:
+                continue
+            tier, models = row.get("tier"), row.get("models")
+            if isinstance(tier, str) and is_base_tier(tier) and isinstance(models, str) and models.strip():
+                labels.add(models if tier.upper() == "YOUR UNIT COSTS" else f"{tier} / {models}")
+    return f"；{labels.pop()}" if len(labels) == 1 else ""
+
+
+def _published_price_note(record, cost=None):
+    sources = [source for source in record.get("points_sources") or []
+               if isinstance(source, dict) and source.get("name") == "Munitorum Field Manual (MFM)"
+               and source.get("status") == "published_snapshot" and source.get("date_kind") == "snapshot_capture"]
+    days = {_capture_day(source.get("date")) for source in sources}
     if len(days) != 1 or None in days:
         return ""
-    return f"（MFM 抓取日 {days.pop()}）"
+    if cost is None:
+        cost = record.get("points")
+    tier = _price_tier(sources, cost) if cost is not None else ""
+    return f"（MFM 抓取日 {days.pop()}{tier}）"
 
 
 def _scope_preview(result, question):
@@ -462,13 +546,22 @@ def _stat_source_labels(sources: Any, model: Dict[str, Any]):
 
 def _stat_source_note(sources: Any, model: Dict[str, Any]) -> str:
     notes = []
+    amended = set()
     for source, label, version, date in _stat_source_labels(sources, model):
         page = f" p.{source['page']}" if source.get("page") else ""
         notes.append(f"{label}：{source['name']}{version}{page}{date}")
+        if source.get("scope") == "stat_amendment":
+            amended.add(source["field"])
+    if amended:
+        retained = [key.upper() for key in ("m", "t", "sv", "w", "ld", "oc")
+                    if model.get(key) is not None and key.upper() not in amended]
+        if retained:
+            notes.append("、".join(retained) + " 沿用原记录，未由该修订核实")
     return "（" + "；".join(notes) + "）" if notes else ""
 
 
-def _evidence_facts(tool_name: str, result: Any, *, question: str = "") -> List[str]:
+def _evidence_facts(tool_name: str, result: Any, *, question: str = "",
+                    required: Optional[List[str]] = None) -> List[str]:
     """Bounded facts for deterministic presentation when synthesis is incomplete."""
     if not isinstance(result, dict):
         return []
@@ -571,8 +664,15 @@ def _evidence_facts(tool_name: str, result: Any, *, question: str = "") -> List[
                     if (checked and checked > captured and not unit.get("lifecycle")
                             and unit.get("points") is None and history_source.get("status") == "historical"
                             and history_source["name"] == "Munitorum Field Manual (MFM)"):
-                        scope += f"；{checked} 核对时未匹配，不能据此判断已删除"
-                facts.append(f"{label}：历史缓存点数 {unit['historical_points']}（{scope}）")
+                        scope += f"；{checked} 核对时未匹配，不能据此判断已删除、退役或转为传奇"
+                tier = _price_tier([history_source], unit["historical_points"])
+                fact = f"{label}：历史缓存点数 {unit['historical_points']}（{scope}{tier}）"
+                facts.append(fact)
+                if (required is not None and unit.get("points") is None and captured
+                        and history_source.get("name") == "Munitorum Field Manual (MFM)"
+                        and history_source.get("status") == "historical"
+                        and history_source.get("date_kind") == "snapshot_capture"):
+                    required.append(fact)
             if unit.get("points") is None and not has_schedule:
                 for price in unit.get("official_prices") or []:
                     if not isinstance(price, dict) or price.get("cost") is None:
@@ -631,7 +731,7 @@ def _evidence_facts(tool_name: str, result: Any, *, question: str = "") -> List[
                 facts.append(f"{label} / 结构库装备：{equipment}" + _stat_source_note(result.get("body_sources"), {}))
             points = datasheet.get("points_min", datasheet.get("points"))
             if points is not None and not ambiguous:
-                facts.append(f"{label}：点数 {points}" + _published_price_note(result))
+                facts.append(f"{label}：点数 {points}" + _published_price_note(result, points))
             for model in (datasheet.get("models") or [])[:6]:
                 if not isinstance(model, dict):
                     continue
@@ -858,7 +958,7 @@ class AgentLoop:
         session.append_turn("user", user_input)
         # A character cut can remove the last subject's date/coverage warning.
         # Keep complete answers while preserving the existing turn-count bound.
-        session.history.append({"role": "assistant", "content": result.answer})
+        session.history.append({"role": "assistant", "content": result.chat_answer})
         del session.history[:-12]
         return result
 
@@ -880,26 +980,47 @@ class AgentLoop:
         nudged_for_empty = False       # 空 final 只给一次重答机会（评审 M#5）
         nudged_for_entity_argument = False
         last_exception_tool: Optional[str] = None  # 连续异常检测（评审 M#6）
-        has_usable_evidence = False
-        evidence_facts: List[str] = []
-        evidence_sources: List[Dict[str, Any]] = []
+        evidence: list[tuple[str, list[str], list[dict]]] = []
         evidence_qualifiers: List[str] = []
-        lookup_scopes: List[str] = []
+        pending: dict[str, _PendingLookup] = {}
+        required: list[str] = []
+
+        def lookup_scopes() -> list[str]:
+            return [lookup.note for lookup in pending.values()]
+
+        def confirmed_evidence():
+            facts, sources = [], []
+            withheld = False
+            for query, batch, references in evidence:
+                if any(_search_mentions(query, subject) for subject in pending):
+                    withheld = True
+                    continue
+                for fact in batch:
+                    if fact not in facts:
+                        facts.append(fact)
+                for source in references:
+                    if source not in sources:
+                        sources.append(source)
+            return facts, sources, withheld
 
         def qualify_prose(answer: str) -> str:
             return qualify_answer(answer, evidence_qualifiers)
 
         def complete(answer: str, step: Dict[str, Any]) -> AgentResult:
-            answer = qualify_prose(answer)
-            sources = list(evidence_sources)
+            _, sources, withheld = confirmed_evidence()
+            if withheld:
+                return recover("检索结果无法确认所问单位的身份")
+            scopes = tuple(distinct_notes([*lookup_scopes(), *required]))
+            answer = qualify_answer(answer, [*evidence_qualifiers, *scopes])
             for source in step.get("sources", []):
                 if source not in sources:
                     sources.append(source)
             return AgentResult(answer=answer, intent=intent, tool_calls=tool_calls,
-                               degraded=False, sources=sources)
+                               degraded=False, sources=sources, answer_scopes=scopes)
 
         def prior_evidence() -> Optional[PriorToolEvidence]:
-            sections = list(lookup_scopes)
+            evidence_facts, evidence_sources, _ = confirmed_evidence()
+            sections = lookup_scopes()
             if evidence_facts:
                 facts = "已查证的工具结果：\n" + "\n".join(f"- {fact}" for fact in evidence_facts)
                 sections.append(qualify_prose(facts))
@@ -908,15 +1029,18 @@ class AgentLoop:
             return PriorToolEvidence("\n\n".join(sections), list(evidence_sources) if evidence_facts else [])
 
         def fallback(reason: str, calls: List[str]) -> AgentResult:
-            return self._fallback(user_input, intent, calls, reason, prior_evidence=prior_evidence())
+            return self._fallback(user_input, intent, calls, reason, prior_evidence=prior_evidence(),
+                                  unresolved_lookup=bool(pending))
 
         def recover(reason: str, calls: Optional[List[str]] = None) -> AgentResult:
             trace = tool_calls if calls is None else calls
-            if has_usable_evidence:
+            if evidence:
+                evidence_facts, evidence_sources, withheld = confirmed_evidence()
                 result = self._emergency_answer(intent, trace, evidence_facts, evidence_sources, reason)
                 # Facts have a readability bound; mandatory qualifications do not.
-                answer = "\n\n".join([*lookup_scopes, qualify_prose(result.answer)])
-                return replace(result, answer=answer, prior_evidence=prior_evidence())
+                answer = "\n\n".join([*lookup_scopes(), qualify_prose(result.answer)])
+                return replace(result, answer=answer, prior_evidence=prior_evidence(),
+                               unverified_search=withheld)
             return fallback(reason, trace)
 
         for step_index in range(self.max_steps):
@@ -1022,38 +1146,32 @@ class AgentLoop:
             last_exception_tool = None
             tool_calls.append(tool_name)
 
-            scope = _name_lookup_scope(tool_name, args, result)
-            if scope and scope not in lookup_scopes:
-                lookup_scopes.append(scope)
+            _update_lookups(pending, tool_name, args, result)
             if tool_name != "rag_search" and _is_empty_result(tool_name, result):
                 # Keep the existing late-miss recovery for verified evidence.
                 # A datasheet near miss, however, must not substitute a similar
                 # unit for the requested one: supplement the evidence with PDF search.
                 needs_corpus = (tool_name == "get_datasheet" and "rag_search" in self.tools
                                 and result.get("reason") == "near_miss_only")
-                if has_usable_evidence and not needs_corpus:
+                if evidence and not needs_corpus:
                     messages.append({"role": "tool", "name": tool_name, "content": result})
                     messages.append({"role": "user", "content": _PRESERVE_EVIDENCE_NUDGE})
                     continue
                 return fallback(f"{tool_name} 空结果", tool_calls)
 
             if _has_usable_evidence(tool_name, result):
-                has_usable_evidence = True
                 for note in _evidence_qualifiers(result):
                     if note not in evidence_qualifiers:
                         evidence_qualifiers.append(note)
-                for fact in _evidence_facts(tool_name, result, question=user_input):
-                    if fact not in evidence_facts:
-                        evidence_facts.append(fact)
-                for source in _evidence_sources(result, tool_name=tool_name):
-                    if source not in evidence_sources:
-                        evidence_sources.append(source)
+                query = _lookup_key(args.get("query")) if tool_name == "rag_search" else ""
+                facts = _evidence_facts(tool_name, result, question=user_input, required=required)
+                evidence.append((query, facts, _evidence_sources(result, tool_name=tool_name)))
             message = {"role": "tool", "name": tool_name, "content": result}
             if tool_name == "rag_search" and question_parts(user_input):
                 message["multipart_core_rules"] = True
             messages.append(message)
 
-        if has_usable_evidence:
+        if evidence:
             # A protected late miss can consume the last normal step. Give the
             # model one synthesis-only turn rather than throwing all accumulated
             # evidence away through the legacy RAG fallback.
@@ -1086,7 +1204,7 @@ class AgentLoop:
 
     def _fallback(
         self, user_input: str, intent: str, tool_calls: List[str], reason: str,
-        *, prior_evidence: Optional[PriorToolEvidence] = None,
+        *, prior_evidence: Optional[PriorToolEvidence] = None, unresolved_lookup: bool = False,
     ) -> AgentResult:
         rag_fn = self.tools.get("rag_search")
         passages: List[Dict[str, Any]] = []
@@ -1118,7 +1236,8 @@ class AgentLoop:
             answer = prior_evidence.prepend_to(answer)
             sources = prior_evidence.sources + [p for p in passages if p not in prior_evidence.sources]
         return AgentResult(answer=answer, intent=intent, tool_calls=tool_calls, degraded=True,
-                           sources=sources, prior_evidence=prior_evidence)
+                           sources=sources, prior_evidence=prior_evidence,
+                           unverified_search=unresolved_lookup)
 
     @staticmethod
     def _synthesize_fallback_answer(passages: List[Dict[str, Any]], note: str,

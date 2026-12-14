@@ -314,11 +314,28 @@ _ENHANCEMENT_ENTRY = re.compile(r"^### ([^\[\]\n]+)强化( \U0001f195)?$", re.MU
 
 
 class _LinkTargets(dict):
-    """Keep canonical enhancement candidates before the global first-name-wins merge."""
+    """Keep scoped candidates before the global first-name-wins merge."""
 
     def __init__(self):
         super().__init__()
         self.enhancements: Dict[Tuple[str, str, str], Set[Tuple[str, Optional[str]]]] = {}
+        self.detachments: Dict[Tuple[str, str], Set[Tuple[str, Optional[str]]]] = {}
+
+    def add_detachment(self, path, fm):
+        faction = _faction_of(path)
+        if not faction or faction != fm.get("faction") or "/detachments/" not in path:
+            return
+        for name in (fm.get("name_en"), fm.get("name_zh"), fm.get("detachment")):
+            if isinstance(name, str) and name:
+                self.detachments.setdefault((faction, name), set()).add((path, fm.get("detachment_id")))
+
+    def parent_path(self, fm, faction):
+        if fm.faction and fm.faction != faction:
+            return None
+        matches = self.detachments.get((faction, fm.detachment), set())
+        if fm.detachment_id:
+            matches = {(path, parent) for path, parent in matches if parent == fm.detachment_id}
+        return next(iter(matches))[0] if len(matches) == 1 else None
 
     def add_enhancement(self, path, fm):
         faction = _faction_of(path)
@@ -390,6 +407,8 @@ def load_link_targets(pages_dir: Path, *, policy=None, unavailable_paths=None) -
 
         if fm.get("type") == "enhancement":
             targets.add_enhancement(rel_path, fm)
+        elif fm.get("type") == "detachment":
+            targets.add_detachment(rel_path, fm)
 
         # 注册各种名称
         names_found: List[str] = []
@@ -450,9 +469,7 @@ def inject_wikilinks(
       - 不链接自身（page.fm 中已有的名称；以及 self_path 指向自身的候选——
         H14：terms.json 全局别名可能不在 fm 名称集里，但目标是本页自己，
         按目标路径过滤才堵得住这类自链）
-      - 阵营门：目标是异阵营的单位页（factions/X/units/*）时不注入——1715 个单位名
-        的全局笛卡尔扫描曾把「堡主战斧」切进星际战士 Castellan、把兽人页的「先知」
-        链到灵族 Farseer（gnhf 审查模块 6 F2，产物实测 125 处词中/跨阵营错链）
+      - 阵营页仅自动链接本阵营的单位、分队、强化和计谋。
       - 纯 CJK 名长度 <3 不注入（先知/毒刃/堡主 类同形短词是重灾区）；
         ASCII 词边界见 _name_pattern
 
@@ -473,6 +490,15 @@ def inject_wikilinks(
         self_names.add(alias)
 
     # 将别名映射也加入候选（社区译名 → wiki 页名）
+    self_faction = _faction_of(self_path) or page.fm.faction
+    if (isinstance(link_targets, _LinkTargets) and self_faction and page.fm.detachment
+            and page.fm.type in ("enhancement", "stratagem")):
+        parent = link_targets.parent_path(page.fm, self_faction)
+        link_targets = dict(link_targets)
+        if parent:
+            link_targets[page.fm.detachment] = parent
+        else:
+            self_names.add(page.fm.detachment)
     if term_aliases:
         link_targets = dict(link_targets)
         for alias, target_en in term_aliases.items():
@@ -495,7 +521,6 @@ def inject_wikilinks(
         # factions/基因窃取者教派/units/lictor.md 路径里 → 断链的嵌套 wikilink）
         return [(m.start(), m.end()) for m in re.finditer(r"\[\[[^\]]*\]\]", text)]
 
-    self_faction = _faction_of(self_path)
     for name, path in candidates:
         if len(name) < 2:
             continue
@@ -512,12 +537,12 @@ def inject_wikilinks(
         # 纯 CJK 短名（<3 字）误注率极高（同形词遍地），直接不注
         if len(name) < 3 and all("一" <= c <= "鿿" for c in name):
             continue
-        # 阵营门：异阵营单位页不作为注入目标（同阵营/非单位页不受限；
-        # 仅在调用方提供了 self_path 语境时生效——inject_all 生产路径恒传）
         target_faction = _faction_of(path)
-        if (self_path is not None and target_faction is not None
-                and "/units/" in path and target_faction != self_faction):
-            continue
+        if target_faction and target_faction != self_faction:
+            if self_path is not None and "/units/" in path:
+                continue
+            if self_faction and any(folder in path for folder in ("/detachments/", "/enhancements/", "/stratagems/")):
+                continue
         if page.fm.type == "changelog" and "/enhancements/" in path:
             continue
         # 用正则查找 name 首个「不在任何已有 [[...]] 区间内」的出现处

@@ -197,9 +197,13 @@ def _derive_cites(
         _add("黑图书馆 · 历史缓存（第三方，已删除）", section="历史资料，非当前点数",
              term="{} · 源记录 {}".format(record.get("name_en", ""), record.get("source_id", "")))
     sources = result.sources if isinstance(result.sources, list) else []
+    searches = recorder.get_results("rag_search")
+    if result.unverified_search and result.prior_evidence:
+        sources = result.prior_evidence.sources
     # Verify against retrieved PDF passages, not a merged card's bibliography.
-    recorded = [p for hit in recorder.get_results("rag_search") if isinstance(hit, dict)
-                for p in hit.get("passages") or [] if isinstance(p, dict)]
+    recorded = [p for hit in searches if isinstance(hit, dict)
+                for p in hit.get("passages") or [] if isinstance(p, dict)
+                and (not result.unverified_search or p in sources)]
     recorded_pages = any(source.get("book") and re.fullmatch(r"[1-9][0-9]{0,6}", str(source.get("page")))
                          for source in recorded)
     pages = {}
@@ -222,7 +226,7 @@ def _derive_cites(
         if isinstance(section, str) and verified:
             sections.setdefault(key, set()).add(section)
 
-    cited = {(book.strip(), int(page)) for book, page in _PAGE_REF.findall(result.answer)}
+    cited = {(book.strip(), int(page)) for book, page in _PAGE_REF.findall(result.chat_answer)}
     cited.update(quote_pages)
     if quote_pages:
         cited.update((book.strip(), int(page)) for book, group in _GROUPED_PAGE_REF.findall(result.answer)
@@ -503,10 +507,12 @@ def format_answer(
     summary = _derive_summary(trace, cites, degraded)
     trace_warn = _derive_trace_warn(trace)
 
-    qualifications = distinct_notes(
-        note for name in recorder.last_result for result in recorder.get_results(name)
-        for note in _evidence_qualifiers(result))
-    prose = qualify_answer(agent_result.answer, qualifications)
+    qualifications = distinct_notes([
+        *agent_result.answer_scopes,
+        *(note for name in recorder.last_result for result in recorder.get_results(name)
+          for note in _evidence_qualifiers(result)),
+    ])
+    prose = qualify_answer(agent_result.chat_answer, qualifications)
     page_cites = {(cite.book, cite.page): str(cite.n) for cite in cites if cite.page is not None}
     required_numbers = set()
 

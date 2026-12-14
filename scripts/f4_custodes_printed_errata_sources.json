@@ -1,5 +1,58 @@
 {
   "version": 1,
+  "publisher_review": {
+    "reviewed_on_pacific": "2026-12-13",
+    "faction_id": "6cc4ee5e-3bc6-4142-8147-2e1a9fb6e82c",
+    "publication_id": "44022c7f-4c45-4ba6-a3c8-4beeadee8a85",
+    "publication": "Codex: Adeptus Custodes",
+    "versionCode": "1.6",
+    "releaseDate": "2026-10-23T09:45:01.516Z",
+    "effective_date": null,
+    "ready_to_apply": false,
+    "canonical_cards": {"complete": 0, "required": 11},
+    "captures": {
+      "en": {
+        "log": "https://40k-rules.warhammer-community.com/en/update-log",
+        "log_sha256": "d3e8ea029d8b93c24d93564362931adff9c8da3519de9becfa3caf0484447540",
+        "updates": "https://40k-rules.warhammer-community.com/en/adeptus-custodes/updates",
+        "updates_sha256": "be6a70259d0395ea560865246ce2f8f6dd6059b09c6fcb772ba493792f14f246",
+        "panel": "https://40k-rules.warhammer-community.com/en/adeptus-custodes",
+        "panel_sha256": "024ca58d182c1c17ea85cff0b163d60140615ca4c7a3d5a7f096e76ede062ac3"
+      },
+      "zh": {
+        "log": "https://40k-rules.warhammer-community.com/zh/update-log",
+        "log_sha256": "b4aeda92dbd6b7debab20ce17b8555604f13be081f72cf0003b6bddf15ce4ce5",
+        "updates": "https://40k-rules.warhammer-community.com/zh/adeptus-custodes/updates",
+        "updates_sha256": "0dc04bd32cf6632541ba7eefd51cde13082b4b1106b81b6c4e5d9338383f6da9",
+        "panel": "https://40k-rules.warhammer-community.com/zh/adeptus-custodes",
+        "panel_sha256": "262ac4f3b05f724b7bcd2196e8142fa84e36a21bb7f28957dcbac136210cec31"
+      }
+    },
+    "corrections": {
+      "custodes-update-01": {
+        "correction_id": "a3ff6ed6-efd1-4d03-a1b4-bfd68d74e4a8",
+        "anchor": "o_9u1u_RTQOhtL_WjXTkqA",
+        "heading": {"en": "AURIC CHAMPIONS, SUPERIOR CREATION", "zh": "金甲勇士, 超凡造物"},
+        "scope": "enhancement_replacement",
+        "current_local_target": null
+      },
+      "custodes-update-02": {
+        "correction_id": "d21a0c90-5dd3-47b4-a360-417bcd5951f2",
+        "anchor": "0hoMkF3TR7SjYEF7zVlR8g",
+        "heading": {"en": "Shield-Captain on Dawneagle Jetbike, Core Abilities Section", "zh": "晨鹰喷气摩托盾卫连长，核心技能部分"},
+        "scope": "add_core_ability_leader",
+        "current_local_target": null
+      }
+    },
+    "leader_panel": {
+      "scope": "named_attachments_only",
+      "leader": {"en": "SHIELD-CAPTAIN ON DAWNEAGLE JETBIKE", "zh": "晨鹰喷气摩托盾卫连长"},
+      "targets": {
+        "en": ["GYRFALCON JETBIKE SODALITY", "VERTUS PRAETORS"],
+        "zh": ["骁骑禁军", "鹘鹰喷气摩托兄弟会"]
+      }
+    }
+  },
   "sources": {
     "update-en": {
       "authority": "official_errata",

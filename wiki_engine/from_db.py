@@ -23,6 +23,7 @@ import argparse
 import json
 import re
 import sqlite3
+from html.parser import HTMLParser
 from itertools import groupby
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -70,6 +71,49 @@ def _zh_weapons_indices(raw):
                                "statline": "/".join(key)})
             del target[key]
     return ranged, melee, collisions
+
+class _RuleText(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+
+    def handle_data(self, data):
+        self.parts.append(data)
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "br":
+            self.parts.append("\n")
+        elif tag in {"li", "ul", "ol", "p", "div"}:
+            self._boundary()
+            if tag == "li":
+                self.parts.append("- ")
+
+    def handle_endtag(self, tag):
+        if tag in {"li", "ul", "ol", "p", "div"}:
+            self._boundary()
+
+    def _boundary(self):
+        if self.parts and not self.parts[-1].endswith("\n"):
+            self.parts.append("\n")
+
+
+def rule_text(raw: Optional[str]) -> str:
+    """Keep rule paragraphs and list boundaries when rendering source HTML."""
+    parser = _RuleText()
+    parser.feed(str(raw or ""))
+    parser.close()
+    text = re.sub(r"[^\S\r\n]+", " ", "".join(parser.parts))
+    return "\n".join(line.strip() for line in text.splitlines()).strip()
+
+
+def _ability_line(name: str, raw: str) -> str:
+    text = rule_text(raw)
+    heading = f"- **{rule_text(name)}**"
+    if not text:
+        return heading
+    body = re.sub(r"\n(?=.)", "\n  ", text)
+    return heading + ("：\n  " if body.startswith("- ") else "：") + body
+
 
 def _flatten_zh_ability(ab: dict) -> Tuple[str, str]:
     """zh abilities_json 单条 → (显示名, 正文)。"""
@@ -363,14 +407,13 @@ def render_unit(conn, uid: str, faction_zh: str,
             # 技能正文是黑图译文，里面的词条用旧译名——归一成官方译名，
             # 否则同一页上武器表写「针对载具4+」、技能正文写「反载具4+」，读者会当成 bug
             text = official_terms(text)
-            L.append("- **{}**：{}".format(prefix, text) if text
-                     else "- **{}**".format(prefix))
+            L.append(_ability_line(prefix, text))
     elif abils:
         L += ["", "## 技能"]
         for a in abils:
             nm = a["name_zh"] or a["name_en"] or ""
             tx = a["text_zh"] or ""
-            L.append("- **{}**：{}".format(nm, tx) if tx else "- **{}**".format(nm))
+            L.append(_ability_line(nm, tx))
 
     # 单位构成/点数（官方 MFM）
     if pj.get("items"):

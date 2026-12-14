@@ -37,18 +37,24 @@ def title_search(tmp_path, monkeypatch):
     monkeypatch.setattr(app, "RULES_FLOOR_K", 1)
     monkeypatch.setattr(app, "expand_query", lambda text: text + "（守望者 Wardens）")
 
-    def search(query, *, reranker=None, duplicate=False, **changes):
+    def search(query, *, reranker=None, duplicate=False, unindexed=False, shared_text=False, **changes):
         target = dict(source="blacklibrary", book="黑图书馆", canonical_id="one", source_id="123",
                       source_name_en="WARDENS", source_faction_zh="甲", canonical_name_en="Wardens",
                       faction_id="A", unit="守望者", layer="codex-base")
         other = dict(target, canonical_id="another", unit="其他")
         target.update(changes)
         metadata = [packet(), other, dict(book="Faction Pack Active", source="pack.pdf"), target]
-        vectors = [("rule", [0.0]), ("other", [1.0]), ("update", [2.0]), ("target", [3.0])]
+        vectors = [("rule", [0.0]), ("other", [1.0]), ("update", [2.0]),
+                   ("other" if shared_text else "target", [3.0])]
+        if shared_text:
+            metadata.append(dict(other, canonical_id="third"))
+            vectors.append(("third", [2.5]))
         if duplicate:
             metadata.append(dict(target))
             vectors.append(("second copy", [4.0]))
         store = app.FAISS.from_embeddings(vectors, QueryOnlyEmbedding(), metadatas=metadata)
+        if unindexed:
+            store.index_to_docstore_id.pop(3)
         errors = []
         hits = app.hybrid_retrieve(query, store, None, reranker, errors=errors)
         assert not errors
@@ -61,6 +67,41 @@ def title_search(tmp_path, monkeypatch):
 def test_verified_title_only_reorders_blacklibrary_slots(title_search, query):
     _, search = title_search
     assert search(query) == ["rule", "target", "update"]
+
+
+def test_exact_indexed_card_can_miss_both_retrieval_cutoffs(title_search, monkeypatch):
+    _, search = title_search
+    monkeypatch.setattr(app, "FAISS_TOP_K", 3)
+    assert search("金甲守卫的属性") == ["rule", "target", "update"]
+
+
+@pytest.mark.parametrize("changes", [
+    {"duplicate": True}, {"unindexed": True}, {"source_faction_zh": "乙"},
+    {"status": "historical", "effective_date": "2026-06-13"}, {"listing_id": "17", "scope": "matched_play"},
+])
+def test_direct_title_cannot_reintroduce_unavailable_cards(title_search, monkeypatch, changes):
+    _, search = title_search
+    monkeypatch.setattr(app, "FAISS_TOP_K", 3)
+    assert search("金甲守卫的属性", **changes) == ["rule", "other", "update"]
+
+
+def test_duplicate_outside_candidate_pool_blocks_title_move(title_search, monkeypatch):
+    _, search = title_search
+    monkeypatch.setattr(app, "FAISS_TOP_K", 4)
+    assert search("金甲守卫的属性", duplicate=True) == ["rule", "other", "update"]
+
+
+def test_direct_title_does_not_duplicate_a_shared_faction_body(title_search, monkeypatch):
+    _, search = title_search
+    monkeypatch.setattr(app, "FAISS_TOP_K", 4)
+    monkeypatch.setattr(app, "RERANK_TOP_N", 4)
+    assert search("金甲守卫的属性", shared_text=True) == ["rule", "other", "update", "third"]
+
+
+def test_exact_card_cannot_displace_a_rule_when_no_card_ranked(title_search, monkeypatch):
+    _, search = title_search
+    monkeypatch.setattr(app, "FAISS_TOP_K", 1)
+    assert search("金甲守卫的属性") == ["rule"]
 
 
 def test_explicit_ranking_and_duplicate_records_keep_original_order(title_search):
@@ -144,6 +185,137 @@ def test_explicit_book_never_reactivates_quarantined_translations(books):
         assert app._eligible_source(corrected, manifest(), books)
         assert not app._eligible_source(dict(corrected, source_faction_zh=wrong), manifest(), books)
         assert not app._eligible_source(dict(corrected, source_faction_zh=None), manifest(), books)
+
+
+@pytest.mark.parametrize("books", [None, ["黑图书馆"]])
+def test_row17_translation_excluded_before_sparse_and_dense_ranking(title_search, monkeypatch, books):
+    monkeypatch.setattr(app, "chinese_tokenize", str.split)
+    base = dict(book="黑图书馆", source="blacklibrary", layer="codex-base")
+    held = [
+        dict(base, canonical_id="000004134", source_id="1052", faction_id="QT", unit="毁灭者骑士"),
+        dict(base, canonical_id="000004134"),
+        dict(base, source_id=1052),
+        dict(base, unit="毁灭者骑士"),
+    ]
+    allowed = dict(base, canonical_id="one", unit="守望者")
+    vectors = [("withheld", [0.0])] * len(held) + [("allowed", [10.0])]
+    store = app.FAISS.from_embeddings(vectors, QueryOnlyEmbedding(), metadatas=[*held, allowed])
+    cached = SimpleNamespace(docs=list(store.docstore._dict.values()))
+    assert [doc.page_content for doc in app._scoped_bm25(store, cached, books).docs] == ["allowed"]
+    search = store.index.search
+    selections = []
+
+    def observe(query, count, *, params=None):
+        selections.append([pos for pos in range(len(vectors)) if params is None or params.sel.is_member(pos)])
+        return search(query, count, params=params)
+
+    monkeypatch.setattr(store.index, "search", observe)
+    errors = []
+    hits = app.hybrid_retrieve("withheld", store, cached, None, books, errors)
+    assert selections == [[len(held)]]
+    assert not errors and [hit["text"] for hit in hits] == ["allowed"]
+    assert len(store.docstore._dict) == len(vectors)
+
+
+@pytest.mark.parametrize("books", [None, ["黑图书馆"]])
+@pytest.mark.parametrize("revision", ["rule", "profile", "archived"])
+def test_old_store_obeys_current_translation_scope(title_search, monkeypatch, books, revision):
+    from db_compile.lifecycle import Lifecycle
+
+    database, _ = title_search
+    with sqlite3.connect(database) as conn:
+        if revision == "rule":
+            conn.executescript("CREATE TABLE official_rule_revisions(unit_id);"
+                               "INSERT INTO official_rule_revisions VALUES ('one');")
+        elif revision == "profile":
+            conn.executescript("CREATE TABLE official_profile_revisions(unit_id,section);"
+                               "INSERT INTO official_profile_revisions VALUES ('one','weapons');")
+        else:
+            monkeypatch.setattr(Lifecycle, "archived_unit_ids", lambda self, conn: {"one"})
+    monkeypatch.setattr(app, "chinese_tokenize", str.split)
+    legacy = dict(book="黑图书馆", source="blacklibrary", unit="守望者", layer="codex-base")
+    metadata = [legacy, dict(legacy, canonical_id="one"), dict(legacy, canonical_id="another")]
+    if revision == "profile":
+        metadata.append(dict(legacy, canonical_id="one", omitted_profile_sections=["weapons"]))
+    expected = ["independent"] + (["revised"] if revision == "profile" else [])
+    vectors = [(text, [float(pos)]) for pos, text in enumerate(["legacy", "obsolete", *expected])]
+    store = app.FAISS.from_embeddings(vectors, QueryOnlyEmbedding(), metadatas=metadata)
+    cached = SimpleNamespace(docs=list(store.docstore._dict.values()))
+    search = store.index.search
+    selections = []
+
+    def observe(query, count, *, params=None):
+        selections.append([pos for pos in range(len(metadata)) if params is None or params.sel.is_member(pos)])
+        return search(query, count, params=params)
+
+    monkeypatch.setattr(store.index, "search", observe)
+    errors = []
+    hits = app.hybrid_retrieve("obsolete", store, cached, None, books, errors)
+    assert selections == [list(range(2, len(metadata)))]
+    assert not errors and {hit["text"] for hit in hits} == set(expected)
+
+
+def test_revised_card_cannot_return_through_exact_title_preference(title_search, monkeypatch):
+    database, search = title_search
+    monkeypatch.setattr(app, "FAISS_TOP_K", 3)
+    assert search("金甲守卫的属性") == ["rule", "target", "update"]
+    with sqlite3.connect(database) as conn:
+        conn.executescript("CREATE TABLE official_rule_revisions(unit_id);"
+                           "INSERT INTO official_rule_revisions VALUES ('one');")
+    assert search("金甲守卫的属性") == ["rule", "other", "update"]
+
+
+def test_profile_change_invalidates_cached_hits_without_rebuilding_the_store(title_search, monkeypatch):
+    database, _ = title_search
+    monkeypatch.setattr(app, "chinese_tokenize", str.split)
+    source = dict(book="黑图书馆", source="blacklibrary", canonical_id="one", unit="守望者")
+    metadata = [dict(source, omitted_profile_sections=value) for value in
+                (["stats"], "weapons", ["weapons", {}], ["weapons"])]
+    vectors = [(text, [float(pos)]) for pos, text in enumerate(["wrong", "string", "malformed", "current"])]
+    store = app.FAISS.from_embeddings(vectors, QueryOnlyEmbedding(), metadatas=metadata)
+    sparse = app.build_bm25(store)
+    assert len(sparse.docs) == 4
+    with sqlite3.connect(database) as conn:
+        conn.executescript("CREATE TABLE official_profile_revisions(unit_id,section);"
+                           "INSERT INTO official_profile_revisions VALUES ('one','weapons');")
+    errors = []
+    hits = app.hybrid_retrieve("wrong", store, sparse, None, errors=errors)
+    assert not errors and [hit["text"] for hit in hits] == ["current"]
+    assert len(sparse.docs) == store.index.ntotal == 4
+
+
+@pytest.mark.parametrize("books", [None, ["黑图书馆"]])
+def test_scoped_bm25_reuses_only_unchanged_eligible_documents(monkeypatch, books):
+    monkeypatch.setattr(app, "_CORPUS_MANIFEST", manifest())
+    monkeypatch.setattr(app, "chinese_tokenize", str.split)
+    records = [dict(source="blacklibrary", book="黑图书馆", canonical_id=uid)
+               for uid in ("one", "two", "three")]
+    store = app.FAISS.from_embeddings([("first", [0.0]), ("second", [1.0]), ("third", [2.0])],
+                                     QueryOnlyEmbedding(), metadatas=records)
+    app._build_bm25.clear()
+    try:
+        full = app.build_bm25(store)
+
+        def select(excluded):
+            return app._scoped_bm25(store, full, books, eligible_source=lambda meta: meta["canonical_id"] != excluded)
+
+        first = select("one")
+        assert [doc.page_content for doc in first.docs] == ["second", "third"]
+        assert select("one") is first
+        second = select("two")
+        assert [doc.page_content for doc in second.docs] == ["first", "third"]
+        assert select("two") is second
+        target = store.docstore._dict[store.index_to_docstore_id[0]]
+        target.page_content = "revised"
+        replaced = select("two")
+        assert replaced is not second and replaced.docs[0].page_content == "revised"
+        target.metadata["unit"] = "更新"
+        relabeled = select("two")
+        assert relabeled is not replaced and relabeled.docs[0].metadata["unit"] == "更新"
+        app._build_bm25.clear()
+        assert select("two") is not relabeled
+    finally:
+        app._build_bm25.clear()
 
 
 def test_replacement_store_with_unchanged_manifest_cannot_reuse_stale_sparse_hits(monkeypatch):

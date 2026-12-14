@@ -161,6 +161,8 @@ def list_for_detachment(db_path, detachment_id: str, *,
     ``include_removed`` is only for distinguishing an archived catalogue from
     missing data during validation. Retired prices are never current prices.
     """
+    from db_compile.mfm_sync import verified_enhancement_costs
+
     conn = sqlite3.connect(str(db_path))
     try:
         columns = {r[1] for r in conn.execute("PRAGMA table_info(enhancements)")}
@@ -168,21 +170,27 @@ def list_for_detachment(db_path, detachment_id: str, *,
                    if "fp_status" in columns and not include_removed else "")
         owner = "faction_id" if "faction_id" in columns else "NULL"
         price = "cost" if "cost" in columns else "NULL"
+        status = "fp_status" if "fp_status" in columns else "NULL"
         policy = Lifecycle(conn, game_mode)
         rows = conn.execute(
-            f"SELECT id, name, {price} AS price, {owner} FROM enhancements WHERE detachment_id = ? "
-            + current + "ORDER BY price, name", (detachment_id,)).fetchall()
+            f"SELECT id, name, {price}, {owner}, {status} FROM enhancements WHERE detachment_id = ? "
+            + current, (detachment_id,)).fetchall()
+        prices = verified_enhancement_costs(conn) if rows and game_mode == MATCHED_PLAY else None
         out = []
-        for eid, name, cost, faction in rows:
+        for eid, name, cost, faction, fp_status in rows:
             if faction_id is not None and faction is not None and faction_id != faction:
                 continue
             decision = policy.archived(faction, "enhancement", eid, parent_id=detachment_id)
             current_choice = policy.current(faction, "enhancement", eid, parent_id=detachment_id)
             if current_choice or (include_removed and decision):
+                if not current_choice or fp_status == "removed_11e":
+                    cost = None
+                elif prices is not None:
+                    cost = prices.get(eid)
                 item = {"id": eid, "name": name, "cost": cost}
                 if decision:
                     item["lifecycle"] = asdict(decision)
                 out.append(item)
     finally:
         conn.close()
-    return out
+    return sorted(out, key=lambda item: (item["cost"] is not None, item["cost"], item["name"]))

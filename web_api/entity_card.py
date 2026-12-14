@@ -6,8 +6,9 @@
 """
 from __future__ import annotations
 
-import html
 import re
+from functools import lru_cache
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from db_compile.ability_localization import (ability_content_text,
@@ -18,15 +19,9 @@ from web_api.contract import Ability, DamagedProfile, EntityCard, Stat, WeaponRo
 from web_api.keyword_refs import (KW_CLOSE, KW_OPEN, ability_spans, resolve_all,
                                   strip_markers)
 from web_api.richtext import to_richtext
-
-
-def _strip_html(s: Optional[str]) -> str:
-    """去 HTML 标签 + 反转义实体，压缩空白。官方字段（loadout/能力文本）常带 <b>/<span>。"""
-    if not s:
-        return ""
-    text = re.sub(r"<[^>]+>", "", str(s))
-    text = html.unescape(text)
-    return re.sub(r"\s+", " ", text).strip()
+from web_api import wiki_browse
+from web_api.wiki_blocks import split_frontmatter
+from wiki_engine.from_db import rule_text as _strip_html
 
 
 # 英文 abilities 表把关键词包在 `<span class="kwb">…</span>` 里（实测 1202 行）。
@@ -45,7 +40,7 @@ def _ability(tag: Optional[str], name: str, raw_html: Optional[str],
     两套规则打架时页面上只会少半句话，不报错。
     """
     marked = _KWB_SPAN.sub(KW_OPEN + r"\1" + KW_CLOSE, str(raw_html or ""))
-    body = _strip_html(marked) or fallback
+    body = _strip_html(marked) or _strip_html(fallback)
     if not body:
         return Ability(tag=tag, name=name)
     spans = ability_spans(body)
@@ -155,13 +150,55 @@ def _abilities(zh: List[dict], eng: Any) -> List[Ability]:
 _STAT_LABELS = [("m", "M"), ("t", "T"), ("sv", "SV"), ("w", "W"), ("ld", "LD"), ("oc", "OC")]
 
 
-def _wiki_path(faction: Optional[str], unit_id: str, name_en: str) -> str:
-    """构造 wiki 路径（best-effort，不保证页存在，前端点击才校验）。"""
-    if not faction:
+def _page_id(path: Path, *, index_only: bool = False) -> str:
+    try:
+        with path.open(encoding="utf-8") as stream:
+            if index_only and stream.readline() == "---\n":
+                match = re.fullmatch(r"id: '([0-9]+)'\n", stream.readline())
+                if match:
+                    return match.group(1)
+                stream.seek(0)
+            fm, _ = split_frontmatter(stream.read())
+    except (OSError, UnicodeError):
         return ""
-    slug = re.sub(r"[^a-z0-9]+", "-", (name_en or "").lower()).strip("-")
-    fac = re.sub(r"[^a-z0-9]+", "-", faction.lower()).strip("-")
-    return "factions/{}/units/{}".format(fac, slug) if slug else ""
+    if fm.get("type") != "unit" or fm.get("faction") != path.parent.parent.name:
+        return ""
+    return fm.get("id") if isinstance(fm.get("id"), str) else ""
+
+
+@lru_cache(maxsize=64)
+def _unit_pages(directory: Path, mtime_ns: int) -> Dict[str, Optional[Path]]:
+    pages = {}
+    for path in directory.glob("*.md"):
+        if path.is_symlink():
+            continue
+        uid = _page_id(path, index_only=True)
+        if uid:
+            pages[uid] = None if uid in pages else path
+    return pages
+
+
+def _wiki_path(unit_id: str) -> str:
+    """Return the extensionless wiki route only for a unique, verified unit ID."""
+    if not unit_id:
+        return ""
+    try:
+        root = wiki_browse.WIKI_ROOT.resolve()
+        matches = []
+        for directory in (root / "factions").glob("*/units"):
+            if not directory.resolve().is_relative_to(root):
+                continue
+            pages = _unit_pages(directory, directory.stat().st_mtime_ns)
+            if unit_id in pages:
+                matches.append(pages[unit_id])
+        if len(matches) != 1 or matches[0] is None:
+            return ""
+        path = matches[0]
+        if path.is_symlink() or _page_id(path) != unit_id:
+            return ""
+        return path.relative_to(root).with_suffix("").as_posix()
+    except (OSError, RuntimeError):
+        return ""
 
 
 def build_entity_card(
@@ -232,5 +269,5 @@ def build_entity_card(
         legend=legend,
         faction="阵营: " + str(faction) if faction else "阵营: 未知",
         src=ds.get("source_note") or "L3 结构库 · " + str(faction or "未知阵营"),
-        wiki=_wiki_path(faction, str(ds.get("unit_id", "")), str(ds.get("name_en") or "")),
+        wiki=_wiki_path(str(ds.get("unit_id") or "")),
     )

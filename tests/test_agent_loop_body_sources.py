@@ -193,6 +193,85 @@ def test_failed_synthesis_preserves_lookup_limits(details, expected, corpus):
     assert lookup == {'found': False, 'datasheet': None, **details}
 
 
+@pytest.mark.parametrize('details', [
+    {'reason': 'ambiguous', 'candidates': ['Alpha (AA)', 'Alpha (BB)']},
+    {'reason': 'near_miss_only', 'suggestions': ['Other Unit']},
+    {'candidates': []},
+])
+def test_unresolved_web_lookup_keeps_unverified_hits_out_of_chat_and_history(details):
+    from agent.loop import SessionContext
+    from tests.test_agent_loop import ScriptedLLM
+    from web_api.formatter import TraceRecorder, format_answer
+
+    passages = [{'book': 'Community', 'page': 0, 'text': 'Other Unit with W 99'},
+                {'book': 'Rules', 'page': 18, 'text': 'Unrelated procedure.'}]
+    trace = TraceRecorder({
+        'get_datasheet': lambda name_or_id: {'found': False, **details},
+        'rag_search': lambda query: {'found': True, 'passages': passages},
+    })
+    steps = [{'type': 'tool_call', 'tool': 'get_datasheet', 'args': {'name_or_id': 'Alpha'}},
+             {'type': 'final', 'content': []}]
+    session = SessionContext()
+    result = AgentLoop(ScriptedLLM('查', steps), tools=trace.wrapped_tools()).run('Alpha 的 W？', session)
+    answer = format_answer('Alpha 的 W？', result, trace)
+    assert trace.get_result('rag_search')['passages'] == passages
+    assert result.degraded and answer.degraded and not answer.cites
+    assert 'Alpha' in result.prior_evidence.text
+    assert session.history[-1]['content'] == result.prior_evidence.text
+    assert ''.join(part.s for part in answer.verdict.lede) == result.prior_evidence.text
+
+
+def test_unresolved_search_preserves_verified_comparison_citations(card):
+    from tests.test_agent_loop import ScriptedLLM
+    from web_api.formatter import TraceRecorder, format_answer
+
+    trace = TraceRecorder({
+        'get_datasheet': lambda name_or_id: card if name_or_id == 'Example' else {
+            'found': False, 'reason': 'near_miss_only', 'suggestions': ['Other Unit']},
+        'rag_search': lambda query: {'found': True, 'passages': [
+            {'book': 'Other collection', 'page': 1, 'text': 'Unrelated profile.'}]},
+    })
+    steps = [{'type': 'tool_call', 'tool': 'get_datasheet', 'args': {'name_or_id': name}}
+             for name in ('Example', 'Unknown')]
+    question = '比较 Example 和 Unknown 的 W。'
+    result = AgentLoop(ScriptedLLM('查', steps), tools=trace.wrapped_tools()).run(question)
+    answer = format_answer(question, result, trace)
+    visible = ''.join(part.s for part in answer.verdict.lede)
+    assert 'Unknown' in visible and 'Example' in visible and 'W 3' in visible
+    assert 'Unrelated' not in visible
+    assert answer.cites and all(cite.book != 'Other collection' for cite in answer.cites)
+
+
+def test_unresolved_search_preserves_an_earlier_explicit_search():
+    from tests.test_agent_loop import ScriptedLLM
+    from web_api.formatter import TraceRecorder, format_answer
+
+    def search(query):
+        book, text = ('Rules', 'Confirmed rule.') if query == 'Rule' else ('Other', 'Unrelated.')
+        return {'found': True, 'passages': [{'book': book, 'page': 12, 'text': text}]}
+
+    trace = TraceRecorder({
+        'rag_search': search,
+        'get_datasheet': lambda name_or_id: {'found': False, 'reason': 'near_miss_only'},
+    })
+    steps = [{'type': 'tool_call', 'tool': 'rag_search', 'args': {'query': 'Rule'}},
+             {'type': 'tool_call', 'tool': 'get_datasheet', 'args': {'name_or_id': 'Unknown'}}]
+    result = AgentLoop(ScriptedLLM('查', steps), tools=trace.wrapped_tools()).run('Rule and Unknown')
+    reply = format_answer('Rule and Unknown', result, trace)
+    assert len(trace.get_results('rag_search')) == 2
+    assert [(cite.book, cite.page) for cite in reply.cites] == [('Rules', 12)]
+    assert 'Confirmed rule.' in result.chat_answer and 'Unrelated.' not in result.chat_answer
+
+
+@pytest.mark.parametrize('page', [None, 0, '0', 'unknown', -1])
+def test_retrieval_without_a_page_keeps_the_source_and_excerpt(page):
+    from agent.loop import _rag_evidence_facts
+
+    facts = _rag_evidence_facts([{'book': 'Library', 'page': page, 'text': 'Entry.'},
+                                 {'book': 'Rules', 'page': '12', 'text': 'Rule.'}])
+    assert facts == ['《Library》：Entry.', '《Rules》第12页：Rule.']
+
+
 @pytest.mark.parametrize('tool', ['get_datasheet', 'entity_resolver', 'get_entity'])
 @pytest.mark.parametrize('lookup_first', [True, False])
 def test_degraded_comparison_preserves_choices_and_verified_card(card, tool, lookup_first):

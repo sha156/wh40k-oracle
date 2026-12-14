@@ -34,6 +34,8 @@ def public_note(value: Any) -> str:
         tools._FUZZY_DECLARE_NOTE: "库里没有完全同名的条目，本结果按拼写近似或简称匹配，身份仍需核对。",
         tools._CALC_POINTS_UNRESOLVED_NOTE: "本次点数名称查询未命中；这不能证明单位、阵营或其官方点数不存在。",
         tools._SAME_NAME_CROSS_FACTION_NOTE: "同名单位分属不同阵营，各有独立兵牌，点数与属性可能不同。",
+        tools._POINTS_FACTION_NOTE: "同名单位分属不同阵营，各有独立兵牌，点数与属性可能不同。",
+        tools._POINTS_FACTION_GUIDANCE: "请按阵营区分点数。",
         tools._RAG_EMPTY_NOTE: "本次检索没有命中相关段落；未命中不等于规则或单位不存在。",
         tools._RAG_UNAVAILABLE_HINT: "本次检索发生环境故障；这不能证明相关规则或单位不存在。",
         tools._RAG_PARTIAL_NOTE: "本次检索部分召回通道故障，返回内容不完整，不能据此判断全库覆盖。",

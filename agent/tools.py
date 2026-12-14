@@ -829,6 +829,10 @@ _SAME_NAME_CROSS_FACTION_NOTE = (
 )
 
 
+_POINTS_FACTION_NOTE = "同名跨阵营，必须消歧。各阵营独立兵牌及点数见 same_name_other_factions。"
+_POINTS_FACTION_GUIDANCE = "必须消歧：逐一列出各阵营点数或明确所选阵营。先给出已查证数值，不得因歧义拒答或只反问。"
+
+
 def _same_name_disclosure(
     db_path: Path, unit_id: str,
 ) -> Optional[List[Dict[str, Any]]]:
@@ -843,10 +847,42 @@ def _same_name_disclosure(
     if not rows:
         return None
     values = _calc_points_impl(db_path, [row[0] for row in rows])
-    return [{"candidate": "{} ({})".format(name_en, faction or "?"),
-             "unit_id": uid, "faction": faction, "points": value.points,
-             "is_the_one_answered_above": uid == unit_id, **_point_citation(value)}
-            for (uid, name_en, faction), value in zip(rows, values)]
+    siblings = [{"candidate": f"{name_en} ({faction or '?'})", "name_en": name_en,
+                 "unit_id": uid, "faction": faction, "points": value.points,
+                 "is_the_one_answered_above": uid == unit_id, **_point_citation(value)}
+                for (uid, name_en, faction), value in zip(rows, values)]
+    _bind_sibling_pages(db_path, siblings)
+    return siblings
+
+
+def _bind_sibling_pages(db_path, siblings):
+    from web_api.official_points import _canonical_identity_matches, exact_unit
+
+    if not any(source.get("status") == "published_snapshot" and source.get("tiers")
+               for row in siblings for source in row.get("points_sources", [])):
+        return
+    try:
+        ledger = exact_unit(db_path, siblings[0]["name_en"])
+    except ValueError:
+        return
+    if not ledger:
+        return
+    candidates = ledger.get("candidates") or [ledger]
+    for row in siblings:
+        for source in row.get("points_sources", []):
+            if source.get("status") != "published_snapshot" or not source.get("date") or not source.get("tiers"):
+                continue
+            matches = [item for item in candidates if item["points"] == row["points"]
+                       and _canonical_identity_matches(db_path, row["unit_id"], item)]
+            if len(matches) != 1:
+                continue
+            prices = matches[0]["official_prices"]
+            tiers = [{key: price[key] for key in ("tier", "models", "cost")} for price in prices]
+            pages = {(price["source_url"], price["fetched_at"]) for price in prices}
+            if tiers == source["tiers"] and len(pages) == 1:
+                url, captured = pages.pop()
+                if url and captured == source.get("fetched_at"):
+                    source["url"] = url
 
 
 def _point_citation(value: UnitPoints) -> Dict[str, Any]:
@@ -878,6 +914,26 @@ def _published_mfm_links(unit: Dict[str, Any]) -> List[Dict[str, Any]]:
     return [{"url": source["url"], "fetched_at": source.get("fetched_at")}
             for source in unit.get("points_sources", [])
             if source["status"] == "published_snapshot" and source.get("url")]
+
+
+def _attach_sibling_prices(entry, db_path, unit_id):
+    siblings = _same_name_disclosure(db_path, unit_id)
+    if not siblings:
+        return False
+    entry["same_name_other_factions"] = siblings
+    for sibling in siblings:
+        if sibling["is_the_one_answered_above"] and sibling.get("points_sources"):
+            entry["points_sources"] = sibling["points_sources"]
+    return True
+
+
+def _published_links_for(subjects):
+    sources = []
+    for subject in subjects:
+        for item in _published_mfm_links(subject):
+            if item not in sources:
+                sources.append(item)
+    return sources
 
 
 def calc_points(
@@ -1050,10 +1106,8 @@ def calc_points(
                 if resolved.get("confidence") == "fuzzy":
                     entry["note"] = (entry.get("note") or "") + _FUZZY_DECLARE_NOTE
                 # 名字解析成功 ≠ 名字无歧义：中文名索引是扁平表，四选一也会报 exact（#118）
-                siblings = _same_name_disclosure(db_path, retry.unit_id)
-                if siblings:
-                    entry["same_name_other_factions"] = siblings
-                    entry["note"] = _SAME_NAME_CROSS_FACTION_NOTE
+                if _attach_sibling_prices(entry, db_path, retry.unit_id):
+                    entry["note"] = _POINTS_FACTION_NOTE
                     ambiguous_queries.append(str(query))
                 units.append(entry)
                 continue
@@ -1086,23 +1140,20 @@ def calc_points(
                                else _CALC_POINTS_UNRESOLVED_NOTE)})
 
     out: Dict[str, Any] = {"found": True}
+    subjects = [subject for unit in units for subject in (unit, *unit.get("same_name_other_factions", []))]
     if any(source["status"] in ("published_snapshot", "historical")
-           for unit in units if not unit.get("source_scope")
+           for unit in subjects if not unit.get("source_scope")
            for source in unit.get("points_sources", [])):
         out["source_scope"] = ("MFM 快照仅查证所引点数，未核对完整现行 Codex 或官方应用中的规则与单位身份。"
                                "快照日期为抓取日，不是生效日。")
     out["units"] = units
-    sources: List[Dict[str, Any]] = []
-    for unit in units:
-        for item in _published_mfm_links(unit):
-            if item not in sources:
-                sources.append(item)
+    sources = _published_links_for(subjects)
     if sources:
         out["official_sources"] = sources
     if ambiguous_queries:
         out["same_name_cross_faction"] = ambiguous_queries
         out["note"] = ("以下名字同名跨阵营：" + "、".join(ambiguous_queries)
-                       + "。" + _SAME_NAME_CROSS_FACTION_NOTE)
+                       + "。" + _POINTS_FACTION_GUIDANCE)
     if unresolved:
         out["unresolved"] = unresolved
         # 两种情况可以同时出现（一次问多个单位），措辞各自保留，别互相覆盖
@@ -1236,20 +1287,15 @@ def get_datasheet(
     datasheet = asdict(ds)
     datasheet.pop("points_source")
     out["datasheet"] = datasheet
-    sources = _published_mfm_links(out)
+    if _attach_sibling_prices(out, db_path, ds.unit_id):
+        out["note"] = _SAME_NAME_CROSS_FACTION_NOTE
+    sources = _published_links_for([out, *out.get("same_name_other_factions", [])])
     if sources:
         out["official_sources"] = sources
         out["source_scope"] = (
             "MFM 溯源只证明点数同步。兵牌属性和技能来自既有结构库，"
             "尚未逐字段复核全部最新补丁，不能据此认证全部现行规则。")
         out["model_note"] = "问当前规则效果时请同时检索最新 Faction Pack。"
-    # 上面的 AmbiguousUnitName 分支只覆盖**英文名**直查多命中；中文名走 entity_resolver，
-    # 而中文索引是「中文名 → 单个 cid」的扁平表，四选一同样报 exact、悄悄落到其中一张
-    # （基准 #118 的地狱兽）。这里按拿到的 unit_id 反查兄弟行，把漏掉的那半边歧义补报。
-    siblings = _same_name_disclosure(db_path, ds.unit_id)
-    if siblings:
-        out["same_name_other_factions"] = siblings
-        out["note"] = _SAME_NAME_CROSS_FACTION_NOTE
     # 叠加黑图书馆中文原生 datasheet（属性/能力/武器）——英文仍是权威真值，
     # 中文层供作答时用母语呈现能力/武器描述。表不存在或无此单位时静默跳过。
     # ⚠️ 这两段**必须分开 try**（审查 R1-M4）：原先一个裸 `except Exception: pass` 同时罩住
@@ -1268,6 +1314,14 @@ def get_datasheet(
     if faction_labels:
         out["blacklibrary_faction_labels"] = faction_labels
     if zh:
+        from db_compile.coverage_notes import held_profile
+        weapons = zh.get("武器") or {}
+        ranged = weapons.get("射击武器") if isinstance(weapons, dict) else None
+        if isinstance(ranged, list):
+            visible = [item for item in ranged if not (
+                isinstance(item, dict) and held_profile(ds.unit_id, item.get("name") or ""))]
+            if len(visible) != len(ranged):
+                zh = {**zh, "武器": {**weapons, "射击武器": visible}}
         if zh.get("能力") is not None:
             # Keep only explicitly matched rows beside the canonical abilities.
             # Without an English layer, keep the standalone Chinese source text.
@@ -1318,6 +1372,8 @@ def get_weapon_profile(name: str, offset: int = 0, *,
     result = lookup_weapon_profiles(path, name, offset, limit=3)
     found = bool(result["total"])
     out = {"found": found, "ambiguous": result["profile_count"] > 1, **result}
+    if not found and result.get("source_note"):
+        return {**out, "reason": "profile_pending_review", "note": result["source_note"]}
     if not found:
         out["note"] = ("本次按完整名称查询未命中结构库武器行，不代表该武器不存在。"
                        "请换用已知的中英文全称、按持有单位查 get_datasheet，或用 rag_search 查保留语料。")

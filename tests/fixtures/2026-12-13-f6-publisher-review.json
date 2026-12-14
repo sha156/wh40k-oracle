@@ -1,0 +1,630 @@
+{
+  "register_sha256": "1b826ae7227537554cb3e1872480b7fbaf91e9d93a34d20e8fdf08ee0767cb18",
+  "audit_sha256": {
+    "delta.json": "4c7f4043035ea2385845e7bacf98919b9ada8fc5f23130597fdb23538086e54d",
+    "publisher-scan.json": "c3e86cd14bf66a60312d45fb1d3988dcc99b0cf73778f1dada8aae438b6af21c",
+    "targeted-checks.json": "178e6cd8a72ebfd8c161ef40e4ba4dff47c2bbda75d584c99dd5fe874f4033e1",
+    "receipt.json": "1c50b2e4134e7efd611a192dd4908fe848a982110b8d17dfd79ee983499ff447"
+  },
+  "changes": [],
+  "holds": {
+    "Still unproven": 53,
+    "Contradicted": 5
+  },
+  "groups": {
+    "Historical spelling": 22,
+    "Black Library quarantine": 4,
+    "Captain on Bike": 2,
+    "Ork released rule": 30
+  },
+  "excluded_from_count": [
+    "2742",
+    "2754"
+  ],
+  "comparison": {
+    "official03_report_body_and_receipt_hash_pairs_verified": 64,
+    "shared_identical_bytes": [
+      "english",
+      "chinese",
+      "en-orks-updates",
+      "zh-grey-knights-updates",
+      "zh-space-marines-updates",
+      "zh-tau-empire-updates"
+    ],
+    "shared_changed_bytes_identical_visible_text": [
+      "en-orks",
+      "zh-grey-knights",
+      "zh-space-marines",
+      "zh-tau-empire"
+    ],
+    "method": "Compare exact bytes first, then HTML text after stripping scripts, styles, SVG and markup, decoding entities and collapsing whitespace. The 30 English Ork names appear in the retained points capture. A price attests a listing only. Community mirrors excluded from authority."
+  },
+  "findings": [
+    {
+      "keys": [
+        "Wreckas / Supa-snazz Dakka"
+      ],
+      "evidence": "Core Rules v1.7 section 24.14, Firing Deck FAQ, independently confirms the example in both retained update logs. The Trukk gets no benefit from the Flash Gitz upgrade in this interaction. The Chinese text explicitly names 超级改造突突枪. The Wreckas points entry lists it as an upgrade at 25. The full upgrade text and eligibility conditions remain unverified.",
+      "urls": [
+        "https://40k-rules.warhammer-community.com/en/core-rules",
+        "https://40k-rules.warhammer-community.com/zh/core-rules",
+        "https://40k-rules.warhammer-community.com/en/orks",
+        "https://40k-rules.warhammer-community.com/zh/orks"
+      ]
+    },
+    {
+      "keys": [
+        "Runtherd",
+        "Brute Bosses / Da Gobshot Thunderbuss",
+        "Brute Bosses / Brutal But Kunnin’"
+      ],
+      "evidence": "The July 10 guest army lists predate the September codex. Runtherd is in Gretchin, Da Gobshot Thunderbuss is a list entry and brutal but kunnin’ appears in introductory prose. The December 9 Xenos article covers Grab It and points. None supplies a complete held rule. The World Championships article expressly limits its answers to that event.",
+      "urls": [
+        "https://www.warhammer-community.com/en-gb/articles/lyqxdhrh/building-your-ork-waaagh-around-army-dispositions-with-adrian-from-tabletop-titans/",
+        "https://www.warhammer-community.com/en-gb/articles/zc6wtedd/warhammer-40000-december-update-xenos-armies/",
+        "https://www.warhammer-community.com/en-gb/articles/2ykrr5eg/world-championships-of-warhammer-2026-rules-update-documents/"
+      ]
+    },
+    {
+      "keys": [
+        "992",
+        "1001",
+        "1002"
+      ],
+      "evidence": "Imperial Agents lists 国教牧师 at 40, 阿尔忒弥斯守望连长 at 75 and 守望堡主 at 105. Adepta Sororitas also lists 国教牧师 at 50. Deathwatch uses the same two Watch labels at 75 and 105 with different leader lists. These publisher names cannot bind the mismatched community IDs.",
+      "urls": [
+        "https://40k-rules.warhammer-community.com/zh/imperial-agents",
+        "https://40k-rules.warhammer-community.com/en/imperial-agents",
+        "https://40k-rules.warhammer-community.com/zh/adepta-sororitas",
+        "https://40k-rules.warhammer-community.com/zh/deathwatch"
+      ]
+    },
+    {
+      "keys": [
+        "1094"
+      ],
+      "evidence": "Chaos Daemons lists 闪耀军团 as a 2DP detachment and 诡变领主 as a unit. Both Chaos Daemons and Thousand Sons list Lord of Change / 诡变领主 at 310 and 330. These entries cannot establish the identity of community ID 1094 or authorize substitution of 238.",
+      "urls": [
+        "https://40k-rules.warhammer-community.com/en/chaos-daemons",
+        "https://40k-rules.warhammer-community.com/zh/chaos-daemons",
+        "https://40k-rules.warhammer-community.com/en/thousand-sons",
+        "https://40k-rules.warhammer-community.com/zh/thousand-sons"
+      ]
+    },
+    {
+      "keys": [
+        "000002702_w4",
+        "000002702_w9"
+      ],
+      "evidence": "The August 24 Captain on Bike reveal supplies English model publicity. Its text supplies neither requested profile in Chinese. The Deathwatch listing is outside the required carrier evidence.",
+      "urls": [
+        "https://www.warhammer-community.com/en-gb/articles/kmcoobsz/new-space-marine-captain-on-bike-revealed/",
+        "https://40k-rules.warhammer-community.com/zh/space-marines"
+      ]
+    }
+  ],
+  "additional_scan": {
+    "method": "GET requests to publisher sites only. Scan visible text and PyMuPDF page text for Ork labels, historical spellings, carrier names and selected terms. Case, whitespace, apostrophes and common hyphens normalized for candidate discovery only. No OCR or visual review. PDF links on ancillary pages are discovery metadata only.",
+    "older_catalogue_pdfs": 20,
+    "pages": 315,
+    "textless_pages_by_scan_key": {
+      "english-16": [
+        3,
+        59,
+        75
+      ],
+      "chinese-10": [
+        3,
+        59,
+        75
+      ]
+    },
+    "older_pdf_target_hits": 0,
+    "limits": "Shop pages codex-orks-2026-eng and command-pack-orks-2026-eng required human verification (405). Shop sitemap returned 404. The White Dwarf HTML exposed no direct PDF links. Scope is limited to the retained evidence and successful checks recorded here."
+  },
+  "publisher_checks": {
+    "english-0": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_dark_angels-grkkeaxdr3-zkavqgpgvq.pdf",
+      "utc": "2026-12-14T05:57:15.943741+00:00",
+      "status": 200,
+      "sha256": "bc8bfe4283f4ab7d1dd9a999cf3a9ba0b1f541d980b5282a0bcb4ccc5619e3b4",
+      "pages": 7,
+      "textless": [],
+      "hits": {}
+    },
+    "english-5": {
+      "url": "https://assets.warhammer-community.com/eng_wh40k_core&key_universal_rules_updates-lu3grocned-rphh78bl6k.pdf",
+      "utc": "2026-12-14T05:57:15.944527+00:00",
+      "status": 200,
+      "sha256": "e9368c75bf4c9040fa978e7f792080e71d140997def77182dd41e71959185a72",
+      "pages": 1,
+      "textless": [],
+      "hits": {}
+    },
+    "english-6": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_space_wolves-zb02n7jqrg-4gggpsmndk.pdf",
+      "utc": "2026-12-14T05:57:15.944527+00:00",
+      "status": 200,
+      "sha256": "92fc19b10921780df34c18fde470e9dcba9bc232d5ac1890f2fc4eaae877c1cb",
+      "pages": 37,
+      "textless": [],
+      "hits": {}
+    },
+    "english-7": {
+      "url": "https://assets.warhammer-community.com/eng_22-07_warhammer_40,000_faction_pack_adeptus_titanicus-pkhrobh6xn-nmtoszeaxw.pdf",
+      "utc": "2026-12-14T05:57:18.037046+00:00",
+      "status": 200,
+      "sha256": "8622ee4dea768cf14823b950376b3e4be5102826dcc27bb821c9dcf5a35a9b3b",
+      "pages": 10,
+      "textless": [],
+      "hits": {}
+    },
+    "english-8": {
+      "url": "https://assets.warhammer-community.com/warhammer40k_terrain_area_footprint_death_world_jungle-ou67vrxeys-0hosfodoj0.pdf",
+      "utc": "2026-12-14T05:57:18.310739+00:00",
+      "status": 200,
+      "sha256": "81a9aa95fd2e5374cb0eb61248f539b262d060de87d1af73f7eec3283d93cedc",
+      "pages": 3,
+      "textless": [],
+      "hits": {}
+    },
+    "english-10": {
+      "url": "https://assets.warhammer-community.com/eng_wh40k_doubles_event_companion-x8bakj0hba-chdctfbcoc.pdf",
+      "utc": "2026-12-14T05:57:19.836938+00:00",
+      "status": 200,
+      "sha256": "752d8887a8821e55199cdf80cdf954daeeda450b4b1836bfe989f321293c9f44",
+      "pages": 4,
+      "textless": [],
+      "hits": {}
+    },
+    "english-12": {
+      "url": "https://assets.warhammer-community.com/warhammer40k_terrain_area_footprint_imperial_world-5bnnj0urvl-pxdwtehxgw.pdf",
+      "utc": "2026-12-14T05:57:22.499992+00:00",
+      "status": 200,
+      "sha256": "dcfb30d2e67e1b24eacc29cc9e03735756cce3ee9b47bfcad78d04bd2e29f16c",
+      "pages": 3,
+      "textless": [],
+      "hits": {}
+    },
+    "english-13": {
+      "url": "https://assets.warhammer-community.com/warhammer40k_terrain_area_footprint_maelstrom_world-vnjfcxwebe-cv1l9fhzap.pdf",
+      "utc": "2026-12-14T05:57:24.767701+00:00",
+      "status": 200,
+      "sha256": "9e417fba9a5d3fa2aa62d5c9a4814170dae554bf59024c54c10201cebabd7341",
+      "pages": 3,
+      "textless": [],
+      "hits": {}
+    },
+    "english-16": {
+      "url": "https://assets.warhammer-community.com/eng_01-06_warhammer40k_new40k_core_rules-was6fbu1ix-hfewhmxyiy.pdf",
+      "utc": "2026-12-14T05:57:27.353202+00:00",
+      "status": 200,
+      "sha256": "f6a2443a44627ac5f0ef08407d29aa5ec7e97339998f05bc35f3ae37bf276833",
+      "pages": 88,
+      "textless": [
+        3,
+        59,
+        75
+      ],
+      "hits": {}
+    },
+    "english-17": {
+      "url": "https://assets.warhammer-community.com/40k_battlefields_armageddon_instructions-bdqnniovbo-lcipd3xcyb.pdf",
+      "utc": "2026-12-14T05:57:27.938463+00:00",
+      "status": 200,
+      "sha256": "597491ee5fc000f1ad871550f8154eec4bfc24a95de2921ee5add73f9d22b7de",
+      "pages": 19,
+      "textless": [],
+      "hits": {}
+    },
+    "english-20": {
+      "url": "https://assets.warhammer-community.com/eng_22-07_warhammer_40,000_teams_event_companion-7ow8c92xdm-dyf3i4qpst.pdf",
+      "utc": "2026-12-14T05:57:30.487599+00:00",
+      "status": 200,
+      "sha256": "1f50d642dd6bd55cfd461ef00d06e34dea0101bc9d48851e20400d63769e11ba",
+      "pages": 5,
+      "textless": [],
+      "hits": {}
+    },
+    "english-23": {
+      "url": "https://assets.warhammer-community.com/eng_12-06_warhammer40000_terrainareafootprints-biavo5zf9f-gxdahkydbj.pdf",
+      "utc": "2026-12-14T05:57:30.710132+00:00",
+      "status": 200,
+      "sha256": "abda484efe1e3031a92079053594a8b933a6ac429b899151f39ce8d51cbb9189",
+      "pages": 3,
+      "textless": [],
+      "hits": {}
+    },
+    "english-27": {
+      "url": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_blood_angels-klcdcz9zip-wgf7iqk1vd.pdf",
+      "utc": "2026-12-14T05:57:32.876822+00:00",
+      "status": 200,
+      "sha256": "99de0e9915c80ca8a5d6ae92b139410c58be0277ea86dd70bfe791f5916e04fe",
+      "pages": 21,
+      "textless": [],
+      "hits": {}
+    },
+    "english-31": {
+      "url": "https://assets.warhammer-community.com/eng_22-07_warhammer_40,000_warhammer_dominatus_event_companion-qltehqtely-atbn2qffac.pdf",
+      "utc": "2026-12-14T05:57:35.514577+00:00",
+      "status": 200,
+      "sha256": "33b1ed79ffe023bc6c9e16c48e59149ae6a992c3dcf8e6f410d04b79bd3ad131",
+      "pages": 5,
+      "textless": [],
+      "hits": {}
+    },
+    "english-34": {
+      "url": "https://assets.warhammer-community.com/warhammer40k_terrain_area_footprint_death_world_snow-t3zsylosfg-hflqpgfj0n.pdf",
+      "utc": "2026-12-14T05:57:40.166357+00:00",
+      "status": 200,
+      "sha256": "71d1c662228fa43955d21702deb4c4f5517c41b94c1af0f86247f4724038d96d",
+      "pages": 3,
+      "textless": [],
+      "hits": {}
+    },
+    "chinese-4": {
+      "url": "https://assets.warhammer-community.com/chi_wh40k_core&key_universal_rules_updates-jldybkdif4-wfbo8jewfg.pdf",
+      "utc": "2026-12-14T05:57:40.358140+00:00",
+      "status": 200,
+      "sha256": "1297a18ffe290a2585be06c441af4298594d5a6d2eb6de1f7bb63eec2559bfda",
+      "pages": 1,
+      "textless": [],
+      "hits": {}
+    },
+    "chinese-6": {
+      "url": "https://assets.warhammer-community.com/chi_wh40k_doubles_event_companion-9uyobpyl5k-azpg2cyc64.pdf",
+      "utc": "2026-12-14T05:57:43.069236+00:00",
+      "status": 200,
+      "sha256": "b66264591c4cf3e3acc32f0dd0dcf54a1b206ad85ae5caa373460a3ece235bc9",
+      "pages": 4,
+      "textless": [],
+      "hits": {}
+    },
+    "chinese-10": {
+      "url": "https://assets.warhammer-community.com/chi_01-06_warhammer40k_new40k_core_rules-gihrxgzhgo-iickazpeog.pdf",
+      "utc": "2026-12-14T05:57:44.821664+00:00",
+      "status": 200,
+      "sha256": "18e40276dc81034357d6b7a852b9ce808e0094bc6263e849ef8849b8d210198b",
+      "pages": 88,
+      "textless": [
+        3,
+        59,
+        75
+      ],
+      "hits": {}
+    },
+    "chinese-13": {
+      "url": "https://assets.warhammer-community.com/chi_22-07_warhammer_40,000_teams_event_companion-pfvbbs6jpn-k0dmcwwofz.pdf",
+      "utc": "2026-12-14T05:57:51.041990+00:00",
+      "status": 200,
+      "sha256": "b6acf2b80a58833719ceaed066401d78b9b3a5b9e659a5ea7b8b834aeea5d565",
+      "pages": 5,
+      "textless": [],
+      "hits": {}
+    },
+    "chinese-22": {
+      "url": "https://assets.warhammer-community.com/chi_22-07_warhammer_40,000_warhammer_dominatus_event_companion-alvxfgqgwd-t7u8i4nfg5.pdf",
+      "utc": "2026-12-14T05:57:52.277695+00:00",
+      "status": 200,
+      "sha256": "facfe0b1cd870eaa038800c3b2e71f3a1d49a7851d3761a9f4a77271f62d71b9",
+      "pages": 5,
+      "textless": [],
+      "hits": {}
+    },
+    "fll1wajw": {
+      "url": "https://www.warhammer-community.com/en-gb/articles/fll1wajw/warhammer-40000-qa-your-space-marines-questions-answered/",
+      "utc": "2026-12-14T05:57:52.612529+00:00",
+      "status": 200,
+      "sha256": "304a475fe3225844e7d0f5bf8f54562b86784a7af3c95f641acfd5fd86733c53"
+    },
+    "1hsti6ax": {
+      "url": "https://www.warhammer-community.com/en-gb/articles/1hsti6ax/warhammer-40000-december-core-rules-updates-this-week/",
+      "utc": "2026-12-14T05:57:54.997465+00:00",
+      "status": 200,
+      "sha256": "8f701e4455e9304fcd293346a7c7f6b1a3100fc566d44ecc241369e6e0a3fda9"
+    },
+    "moqhz9rf": {
+      "url": "https://www.warhammer-community.com/en-gb/articles/moqhz9rf/warhammer-40000-december-update-forces-of-chaos/",
+      "utc": "2026-12-14T05:57:55.003444+00:00",
+      "status": 200,
+      "sha256": "c8fca35a265e2a8e9789fe51f4bb266ccaf15db211e295963dc382ea055297c5"
+    },
+    "zc6wtedd": {
+      "url": "https://www.warhammer-community.com/en-gb/articles/zc6wtedd/warhammer-40000-december-update-xenos-armies/",
+      "utc": "2026-12-14T05:57:55.188570+00:00",
+      "status": 200,
+      "sha256": "9adda5cede10a521835da59cd012a6556b547f97323cc7675516b59295aadc9e"
+    },
+    "xtb6voup": {
+      "url": "https://www.warhammer-community.com/en-gb/articles/xtb6voup/warhammer-40000-december-update-forces-of-the-imperium/",
+      "utc": "2026-12-14T05:57:56.811013+00:00",
+      "status": 200,
+      "sha256": "dac8cf03b5724bede6293290a122588a347b69d50d51d7220e699c9948e4983d"
+    },
+    "b4zj2o7u": {
+      "url": "https://www.warhammer-community.com/en-gb/articles/b4zj2o7u/the-warhammer-40000-august-update-everything-you-need-to-know/",
+      "utc": "2026-12-14T05:57:56.899854+00:00",
+      "status": 200,
+      "sha256": "7850b7173d7a0632355f99769af86b57bec7c67beeea91710cd42faf3dcb6815"
+    },
+    "ctf4bmro": {
+      "url": "https://www.warhammer-community.com/en-gb/articles/ctf4bmro/world-championships-of-warhammer-2026-live-updates/",
+      "utc": "2026-12-14T05:57:57.668605+00:00",
+      "status": 200,
+      "sha256": "51f40c4cf9e93a451f4cacefdb224ce142430dedde7dfd697d5959f31fcf154c"
+    },
+    "2ykrr5eg": {
+      "url": "https://www.warhammer-community.com/en-gb/articles/2ykrr5eg/world-championships-of-warhammer-2026-rules-update-documents/",
+      "utc": "2026-12-14T05:57:58.666652+00:00",
+      "status": 200,
+      "sha256": "2320d2da9e29aad1e1d30039c69f295ff44bf846fc47460376d49c2c6be1c441"
+    },
+    "lyqxdhrh": {
+      "url": "https://www.warhammer-community.com/en-gb/articles/lyqxdhrh/building-your-ork-waaagh-around-army-dispositions-with-adrian-from-tabletop-titans/",
+      "utc": "2026-12-14T05:57:58.788353+00:00",
+      "status": 200,
+      "sha256": "4af7eba469fc91dfc39f28e802afb5691f2d17ef0f9ac47e216d3a8ab3c6b9b9"
+    },
+    "j1su5rhk": {
+      "url": "https://www.warhammer-community.com/en-gb/articles/j1su5rhk/inside-white-dwarf-528-ogors-make-a-meal-of-the-mortal-realms/",
+      "utc": "2026-12-14T05:57:59.436294+00:00",
+      "status": 200,
+      "sha256": "d0be63ffb3af28e618303ae999c53e402dcd971451dbab4383f6531fe459ab98"
+    },
+    "sozb6fcs": {
+      "url": "https://www.warhammer-community.com/en-gb/articles/sozb6fcs/warhammer-40000-stats-at-a-glance-world-championships-of-warhammer-2026/",
+      "utc": "2026-12-14T05:58:00.542081+00:00",
+      "status": 200,
+      "sha256": "c40fb9d7b41c3a6d010c5eca7822c4e1318393152af7413e0b8435c1d3b6d431"
+    },
+    "ftkza0yu": {
+      "url": "https://www.warhammer-community.com/en-gb/articles/ftkza0yu/inside-white-dwarf-529-trick-or-treat-with-gitz-and-skaven/",
+      "utc": "2026-12-14T05:58:00.565170+00:00",
+      "status": 200,
+      "sha256": "fac2101e71f3f5e25fc86dffff3ab288436f094ce281ce42cbb3470768ed77fa"
+    },
+    "vmjnenme": {
+      "url": "https://www.warhammer-community.com/en-gb/articles/vmjnenme/inside-white-dwarf-531-a-tale-ofeight-warlords/",
+      "utc": "2026-12-14T05:58:01.304506+00:00",
+      "status": 200,
+      "sha256": "39a9a6e8dddfc9eb15ad077f29ac4e290019621790181909176c26aa281c6280"
+    },
+    "en-core-rules": {
+      "url": "https://40k-rules.warhammer-community.com/en/core-rules",
+      "utc": "2026-12-14T05:58:02.232879+00:00",
+      "status": 200,
+      "sha256": "2efaea679dc5aa5b2946826360dff37da4726b713f1f3bc75b3f0900785499de"
+    },
+    "en-thousand-sons": {
+      "url": "https://40k-rules.warhammer-community.com/en/thousand-sons",
+      "utc": "2026-12-14T05:58:02.637745+00:00",
+      "status": 200,
+      "sha256": "c78e80f5e1c38ed2efff70baabb2bad4f74fd3d923cb4788261728993b88ffb7"
+    },
+    "en-thousand-sons/updates": {
+      "url": "https://40k-rules.warhammer-community.com/en/thousand-sons/updates",
+      "utc": "2026-12-14T05:58:02.850784+00:00",
+      "status": 200,
+      "sha256": "7c5e4c1ba198d50bb03e0db6d27cff91c72fea2035ace513fe5c484bff7c3b37"
+    },
+    "en-chaos-daemons": {
+      "url": "https://40k-rules.warhammer-community.com/en/chaos-daemons",
+      "utc": "2026-12-14T05:58:04.467684+00:00",
+      "status": 200,
+      "sha256": "d23c5f7d3674bd8817676fc970fab2c1557d0e9983fc3ade4a4817233cf7a7d3"
+    },
+    "en-deathwatch": {
+      "url": "https://40k-rules.warhammer-community.com/en/deathwatch",
+      "utc": "2026-12-14T05:58:04.588465+00:00",
+      "status": 200,
+      "sha256": "a3f3bc75001c683a67010c73ba111d7bc1aa7df62f1339b9be4357b9b1f0ad3f"
+    },
+    "en-adepta-sororitas": {
+      "url": "https://40k-rules.warhammer-community.com/en/adepta-sororitas",
+      "utc": "2026-12-14T05:58:04.884684+00:00",
+      "status": 200,
+      "sha256": "b836c7355f82d11ccb2501ea69883a0b048b33c395c9aa5ad3b1db88e9392a01"
+    },
+    "zh-core-rules": {
+      "url": "https://40k-rules.warhammer-community.com/zh/core-rules",
+      "utc": "2026-12-14T05:58:06.555723+00:00",
+      "status": 200,
+      "sha256": "51400d0c3b4e2d9b49ba2bfd0b35e77e6639ec75398da3f8716236b434089b43"
+    },
+    "zh-thousand-sons": {
+      "url": "https://40k-rules.warhammer-community.com/zh/thousand-sons",
+      "utc": "2026-12-14T05:58:06.845988+00:00",
+      "status": 200,
+      "sha256": "9af60948156b40b557393645159b2f995f531a3d54c28e45c55c91e3ee72aa04"
+    },
+    "zh-thousand-sons/updates": {
+      "url": "https://40k-rules.warhammer-community.com/zh/thousand-sons/updates",
+      "utc": "2026-12-14T05:58:07.005724+00:00",
+      "status": 200,
+      "sha256": "19e6be99df27510da76be59511ea814a4120a2850a58cc4a23da7b23fe5c4ee0"
+    },
+    "zh-chaos-daemons": {
+      "url": "https://40k-rules.warhammer-community.com/zh/chaos-daemons",
+      "utc": "2026-12-14T05:58:08.748917+00:00",
+      "status": 200,
+      "sha256": "e5f1f2e0996b8c5a29f5c76eb3eeefac445fecd4540464891adb1aa1c8f66c60"
+    },
+    "zh-deathwatch": {
+      "url": "https://40k-rules.warhammer-community.com/zh/deathwatch",
+      "utc": "2026-12-14T05:58:08.847533+00:00",
+      "status": 200,
+      "sha256": "154bf2e153ec05b09a7de27870d404df29edde3a61137a8f22ea4fab2bb53343"
+    },
+    "zh-adepta-sororitas": {
+      "url": "https://40k-rules.warhammer-community.com/zh/adepta-sororitas",
+      "utc": "2026-12-14T05:58:08.889305+00:00",
+      "status": 200,
+      "sha256": "8d70de2f42c7de8a55f3c02119ed32927e95180c2193d5f7632647b3e66e878f"
+    },
+    "40k/": {
+      "url": "https://warhammer40000.com/",
+      "utc": "2026-12-14T05:58:10.821699+00:00",
+      "status": 200,
+      "sha256": "4b466ee98c18fdd1745806cfcddc2ad459bba49a5d8a4d15d0eb0ca74b339ada"
+    },
+    "40k/zh-hans/": {
+      "url": "https://warhammer40000.com/zh-hans/",
+      "utc": "2026-12-14T05:58:10.896071+00:00",
+      "status": 200,
+      "sha256": "f58bc8e7a634623968ffe8941dcf8cef076d0ab4ab7370ecfc5e73d379a3cbc5"
+    },
+    "40k/zh-hans/getting-started/": {
+      "url": "https://warhammer40000.com/zh-hans/getting-started/",
+      "utc": "2026-12-14T05:58:10.943447+00:00",
+      "status": 200,
+      "sha256": "31beeffb8e12b4cac62d3ed5d58a369c970412ac8942e9001fa1e38b7eb44941"
+    },
+    "40k/zh-hans/the-setting/": {
+      "url": "https://warhammer40000.com/zh-hans/the-setting/",
+      "utc": "2026-12-14T05:58:12.147883+00:00",
+      "status": 200,
+      "sha256": "426e8b7efa00c740ef974286b392a9b9668be3d10fbcf964c5315eacb3487a91"
+    },
+    "40k/quick-start-guide-downloads/": {
+      "url": "https://warhammer40000.com/quick-start-guide-downloads/",
+      "utc": "2026-12-14T05:58:12.284441+00:00",
+      "status": 200,
+      "sha256": "e1ff3637a75216ef284a08cbfc1019b5ff810b0533c2ee3d044cef9f449e4b68"
+    },
+    "white-dwarf": {
+      "url": "https://www.warhammer-community.com/en-gb/downloads/white-dwarf/",
+      "utc": "2026-12-14T05:58:12.303551+00:00",
+      "status": 200,
+      "sha256": "0b486acbb1b3fb17f7fbe386a7fa2f80a0a2a7c512482c32d1b232326eb18c4f"
+    },
+    "codex-orks-2026-eng": {
+      "url": "https://www.warhammer.com/en-GB/shop/codex-orks-2026-eng",
+      "utc": "2026-12-14T05:58:13.611087+00:00",
+      "status": 405,
+      "sha256": "ec83e43ff74649042c5b5aa810f9945d881adcc547fdfecd088aa59a5f585f15"
+    },
+    "command-pack-orks-2026-eng": {
+      "url": "https://www.warhammer.com/en-GB/shop/command-pack-orks-2026-eng",
+      "utc": "2026-12-14T05:58:13.783344+00:00",
+      "status": 405,
+      "sha256": "209eeb515d5475b1621a44a73febab43530791b3f91f7d85d74e65a955ffa709"
+    },
+    "rules-sitemap": {
+      "url": "https://40k-rules.warhammer-community.com/sitemap.xml",
+      "utc": "2026-12-14T05:58:13.797054+00:00",
+      "status": 200,
+      "sha256": "ae76d9a1b270af610a2d7bbb0e89d1681e8780e5b12a02f9f4857e97c71cfc0f"
+    },
+    "shop-sitemap": {
+      "url": "https://www.warhammer.com/sitemap.xml",
+      "utc": "2026-12-14T05:58:15.390018+00:00",
+      "status": 404,
+      "sha256": "7923e9c223d3367fe8dc27eabd11a8e3c4f7d0a6b391bcee9b7d0c02c440a902"
+    }
+  },
+  "targeted_checks": {
+    "rgqanids": {
+      "url": "https://www.warhammer-community.com/en-gb/articles/rgqanids/warhammer-40000-july-update-what-you-need-to-know/",
+      "utc": "2026-12-14T05:59:31.506731+00:00",
+      "status": 200,
+      "sha256": "19cade72eda33f9928ecb8fdcfc2b7d6490841ec2def963e0e0e824affc5d994",
+      "hits": []
+    },
+    "axy3onye": {
+      "url": "https://www.warhammer-community.com/en-gb/articles/axy3onye/anatomy-of-an-11th-edition-codex-what-do-you-get/",
+      "utc": "2026-12-14T05:59:30.806926+00:00",
+      "status": 200,
+      "sha256": "2916e1220d62f384eae6fc38dc5b6346d45121ecadf3a0458952950bb6b38a54",
+      "hits": []
+    },
+    "kmcoobsz": {
+      "url": "https://www.warhammer-community.com/en-gb/articles/kmcoobsz/new-space-marine-captain-on-bike-revealed/",
+      "utc": "2026-12-14T05:59:31.027883+00:00",
+      "status": 200,
+      "sha256": "6d90c5d768ed091401f184e1ca9ef0d2db515049234b476f1d6c3bdca937f0c7",
+      "hits": [
+        "Captain on Bike"
+      ]
+    },
+    "bbnskauh": {
+      "url": "https://www.warhammer-community.com/en-gb/articles/bbnskauh/big-space-marines-news/",
+      "utc": "2026-12-14T05:59:33.439773+00:00",
+      "status": 200,
+      "sha256": "b1e8aabb38c0b4d89bdfebd13e297591e57ae4728706444acb4050e19e538ac7",
+      "hits": []
+    },
+    "en-chaos-daemons": {
+      "url": "https://40k-rules.warhammer-community.com/en/chaos-daemons",
+      "utc": "2026-12-14T05:59:33.218006+00:00",
+      "status": 200,
+      "sha256": "1f693740a3a3914243ea2ff731353742ebfcbdbf7a4b2be42699eaea256daa96",
+      "hits": [
+        "Lord of Change",
+        "Scintillating Legion"
+      ]
+    },
+    "zh-chaos-daemons": {
+      "url": "https://40k-rules.warhammer-community.com/zh/chaos-daemons",
+      "utc": "2026-12-14T05:59:34.001938+00:00",
+      "status": 200,
+      "sha256": "13fe6552b0051ae9005c7129c10d419dbead64be9798a6923d78de376cfca954",
+      "hits": [
+        "诡变领主",
+        "闪耀军团"
+      ]
+    },
+    "en-thousand-sons": {
+      "url": "https://40k-rules.warhammer-community.com/en/thousand-sons",
+      "utc": "2026-12-14T05:59:35.900502+00:00",
+      "status": 200,
+      "sha256": "9f895ccf13d1cca1406b0f6d759b2062171df9684b335c212606c3fd4eaeb911",
+      "hits": [
+        "Lord of Change",
+        "Scintillating Legion"
+      ]
+    },
+    "zh-thousand-sons": {
+      "url": "https://40k-rules.warhammer-community.com/zh/thousand-sons",
+      "utc": "2026-12-14T05:59:35.691306+00:00",
+      "status": 200,
+      "sha256": "da345e4da7e8f8be1edc3a8f48bc233515978d90cf4f1d7e48d068075598d34d",
+      "hits": [
+        "诡变领主"
+      ]
+    }
+  },
+  "visual_review": {
+    "page_numbering": "One-based PDF pages",
+    "finding": "Artwork only",
+    "supported_cases": [],
+    "registered_pdfs": 42,
+    "registered_pages": 1516,
+    "registered_textless": {
+      "pdf-english-19": {
+        "page": 13,
+        "sha256": "f260c49b87bb07bc0e11c42aa8dcf6bdfffd5dab9e938742bab011d20a80a834",
+        "url": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_chaos_daemons-rvibmnb3g1-t9nu1ouxda.pdf",
+        "receipt_sha256": "07eba7efbe37bd5040a2bf58e1a6f4bee88265b4c5e95f11519712fea9d09bd4"
+      },
+      "pdf-chinese-12": {
+        "page": 13,
+        "sha256": "52473bce95089badcdff7df81074460a493aa84e863107cbbf348625b1b80010",
+        "url": "https://assets.warhammer-community.com/chi_09-12_warhammer_40000_faction_pack_chaos_daemons-ajfwtpgjse-8ojxlg2twj.pdf",
+        "receipt_sha256": "dffb669dba22caebc9bd271f58feedfe35be940fed02e86db84ff2fb8bfdc45d"
+      }
+    },
+    "shared_216dpi_png_sha256": "f4bac6b3fc9770fbfa2838d9b2719cb48d6783381c135ec56242e973f28f9678",
+    "additional_png_sha256": {
+      "english-16": {
+        "3": "1a4ecabe93b716e0cbf55395fe97822eee7e48d8cc537a943adc551fb3696e62",
+        "59": "634c3d7fa394ccdccd443f5561f0011080e96992c1dd8166abd511b0bfd70d7a",
+        "75": "7e1128db914b000cc86805ead0a8aaf32ce7732566b39932cd1a54e83a403200"
+      },
+      "chinese-10": {
+        "3": "60128b5d5d08ff4550b5acaf6c47d7682616e296dd9cb7c77531ab3c794ea924",
+        "59": "5932342293d23eea00e9bd3dc24bc561b616d8d863bd3359a24e892da6f6647e",
+        "75": "1eef93ef3fc5fbd5d7a44a09a0480b73c66f0968c5031a3217f8abf52ae31e66"
+      }
+    }
+  }
+}

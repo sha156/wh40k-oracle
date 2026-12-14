@@ -686,32 +686,44 @@ def unit_sources(conn, unit_id):
     return json.loads(row[0]) if row else []
 
 
+def stale_translation_filter(conn, archived_ids=()):
+    """Snapshot the exclusion policy for both search and offline index cleanup."""
+    profiles = profile_translation_revisions(conn)
+    excluded = set(archived_ids)
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE name='official_rule_revisions'").fetchone():
+        excluded.update(uid for (uid,) in conn.execute("SELECT unit_id FROM official_rule_revisions"))
+    by_name = {}
+    if excluded or profiles:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(unit_zh_detail)")}
+        if {"canonical_id", "name_zh"} <= columns:
+            for uid, name in conn.execute("SELECT canonical_id,name_zh FROM unit_zh_detail"):
+                if name and (uid in excluded or uid in profiles):
+                    by_name.setdefault(name, set()).add(uid)
+
+    def stale(meta):
+        if meta.get("source") != "blacklibrary":
+            return False
+        uid = meta.get("canonical_id")
+        candidates = (uid,) if uid else by_name.get(meta.get("unit"), ())
+        for unit in candidates:
+            if unit in excluded:
+                return True
+            if unit in profiles:
+                omitted = meta.get("omitted_profile_sections")
+                if not isinstance(omitted, (tuple, list)) or not all(isinstance(item, str) for item in omitted):
+                    return True
+                if not profiles[unit].issubset(omitted):
+                    return True
+        return False
+
+    return stale
+
+
 def stale_translation_ids(db_path, documents):
     """Identify obsolete Chinese chunks without touching official PDF chunks."""
     with closing(sqlite3.connect(f"file:{Path(db_path).as_posix()}?mode=ro", uri=True)) as conn:
-        profiles = profile_translation_revisions(conn)
-        rule_ids = set()
-        if conn.execute("SELECT 1 FROM sqlite_master WHERE name='official_rule_revisions'").fetchone():
-            rule_ids = {uid for (uid,) in conn.execute("SELECT unit_id FROM official_rule_revisions")}
-        if not (rule_ids or profiles):
-            return []
-        # Historical chunks may lack a canonical ID. A name only identifies
-        # possible stale units, so remove a legacy chunk if any candidate is stale.
-        by_name = {}
-        for uid, name in conn.execute("SELECT canonical_id,name_zh FROM unit_zh_detail"):
-            if uid in rule_ids or uid in profiles:
-                by_name.setdefault(name, set()).add(uid)
-    stale = []
-    for key, doc in documents.items():
-        meta = doc.metadata
-        if meta.get("source") != "blacklibrary":
-            continue
-        uid = meta.get("canonical_id")
-        candidates = {uid} if uid else by_name.get(meta.get("unit"), set())
-        omitted = set(meta.get("omitted_profile_sections") or ())
-        if candidates & rule_ids or any(profiles.get(unit, set()) - omitted for unit in candidates):
-            stale.append(key)
-    return stale
+        stale = stale_translation_filter(conn)
+    return [key for key, doc in documents.items() if stale(doc.metadata)]
 
 
 def prune_index(db_path, index_path):

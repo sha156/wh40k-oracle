@@ -226,13 +226,13 @@ def _rule_name(doc: _Doc) -> Optional[str]:
     return None
 
 
-def _summary(doc: _Doc, slug: str) -> DetachmentSummary:
+def _summary(doc: _Doc, slug: str, stratagem_count: int) -> DetachmentSummary:
     return DetachmentSummary(
         slug=slug,
         name_en=_fm_str(doc, "name_en") or slug,
         name_zh=_fm_str(doc, "name_zh"),
         rule_name=_rule_name(doc),
-        stratagem_count=len(doc.strat_links),
+        stratagem_count=stratagem_count,
         enhancement_count=len(doc.enh_links),
     )
 
@@ -295,12 +295,25 @@ def _current(doc, policy):
     return current_page(WikiPageFrontmatter.from_dict(doc.fm), policy)
 
 
+def _current_stratagems(doc: _Doc, policy) -> List[Tuple[str, _Doc]]:
+    current = []
+    missing = []
+    for rel, _label in doc.strat_links:
+        child, why = _child_doc(rel)
+        if child is None:
+            missing.append(why or rel)
+        elif _current(child, policy):
+            current.append((rel, child))
+    _reconcile("战略", doc, len(doc.strat_links), missing)
+    return current
+
+
 def list_detachments(faction_id: str, *, policy=None) -> List[DetachmentSummary]:
     """某阵营的分队列表，按英文名排序。未知阵营 NotFound，wiki 缺件 WikiUnavailable。"""
     ddir = _detachment_dir(faction_id)
     if ddir is None:
         return []
-    out = [_summary(doc, name[:-3]) for name in _listdir_md(ddir)
+    out = [_summary(doc, name[:-3], len(_current_stratagems(doc, policy))) for name in _listdir_md(ddir)
            if _current(doc := _read_doc(ddir / name), policy)]
     out.sort(key=lambda d: (d.name_en.lower(), d.slug))
     return out
@@ -337,18 +350,10 @@ def detachment_detail(faction_id: str, slug: str, *, policy=None) -> DetachmentD
             enhancements.append(_enhancement(child, rel.rsplit("/", 1)[-1][:-3]))
     _reconcile("增强", doc, len(doc.enh_links), missing)
 
-    stratagems: List[StratagemBrief] = []
-    missing = []
-    for rel, _label in doc.strat_links:
-        child, why = _child_doc(rel)
-        if child is None:
-            missing.append(why or rel)
-            continue
-        if _current(child, policy):
-            stratagems.append(_stratagem(child, rel.rsplit("/", 1)[-1][:-3]))
-    _reconcile("战略", doc, len(doc.strat_links), missing)
+    stratagems = [_stratagem(child, rel.rsplit("/", 1)[-1][:-3])
+                  for rel, child in _current_stratagems(doc, policy)]
 
-    base = _summary(doc, slug)
+    base = _summary(doc, slug, len(stratagems))
     return DetachmentDetail(
         slug=base.slug,
         name_en=base.name_en,

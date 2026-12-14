@@ -39,9 +39,10 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from db_compile.mfm_sync import verified_enhancement_costs
 from wiki_engine._io import (atomic_write_text, load_gen_hashes,
                              save_gen_hashes, text_sha256)
-from wiki_engine.crosslinks import escape_table_pipes
+from wiki_engine.crosslinks import canonicalize_known_terms, escape_table_pipes
 from wiki_engine.from_db import FACTION_DIRS
 from wiki_engine.html_md import SECTION_TITLES, html_to_markdown, split_stratagem
 from wiki_engine.models import (GENERATED_MD_NAMES, WikiPage, WikiPageFrontmatter,
@@ -134,6 +135,7 @@ def render_stratagem(row: sqlite3.Row, faction_zh: str,
     phase = (row["phase"] or "").strip()
     container = (row["detachment"] or "").strip()
     stype = _row_get(row, "type")
+    removed = _row_get(row, "fp_status") == "removed_11e"
 
     sections, order, warns = split_stratagem(row["text_zh"])
     lead_bits = ["{} CP".format(cp) if cp is not None else "CP 未知"]
@@ -163,19 +165,24 @@ def render_stratagem(row: sqlite3.Row, faction_zh: str,
               "> 本条战略的官方文本没有采用 WHEN / TARGET / EFFECT 的标准排版，"
               "此处原样保留，未做拆分。", "", md or "（源文本未提供）", ""]
 
+    if removed:
+        L[:0] = ["> 历史资料 · 此战略已从第 11 版的该分队中移除。", ""]
     revision = _stratagem_revision(row)
     fm = WikiPageFrontmatter(
         id=str(row["id"]), name_zh=name_zh, name_en=name_en,
         aliases=_superseded_zh(name_en, row["name_zh"], strat_names),
         faction=faction_zh, type="stratagem",
         detachment=container, cp=cp, phase=phase,
-        stratagem_type=stype or "",
+        stratagem_type=stype or "", current_play=False if removed else None,
         sources=[revision or {"book": SOURCE_NOTE}],
         version={"rules": f"v{revision['version']} · {revision['date']}"} if revision else None,
         updated=revision["date"] if revision else "2026-07-26",
     )
     fm.generate_tags()
-    return WikiPage(fm=fm, body=escape_table_pipes("\n".join(L).rstrip() + "\n")), warns
+    body = "\n".join(L).rstrip() + "\n"
+    if removed:
+        body = canonicalize_known_terms(body)
+    return WikiPage(fm=fm, body=escape_table_pipes(body)), warns
 
 
 def _short_type(raw: str) -> str:
@@ -189,16 +196,28 @@ def _short_type(raw: str) -> str:
 _ONLY_RE = re.compile(r"^(.{0,80}?\bonly\b\.)\s*", re.IGNORECASE)
 
 
+_UNVERIFIED = "本分队当前选用资格尚未核实"
+
+
+def _unverified_enhancement(row, prices):
+    return (prices is not None and prices.get(row["id"]) is None
+            and _row_get(row, "fp_status") != "removed_11e")
+
+
 def render_enhancement(row: sqlite3.Row, faction_zh: str,
                        zh_names: Dict[str, Dict[str, str]],
-                       det_zh: Optional[Dict[str, str]] = None
+                       det_zh: Optional[Dict[str, str]] = None, *,
+                       prices: Optional[Dict[str, int]] = None
                        ) -> Tuple[WikiPage, List[str]]:
     name_en = (row["name"] or "").strip()
     enh_names = zh_names.get("enhancements", {})
     # 2026-07-26 起 enhancements 表才有 name_zh 列（官方中文层）；旧库读不到就退回载荷译名
     db_zh = _row_get(row, "name_zh") or None
     name_zh = _zh_name(name_en, db_zh, enh_names)
-    cost = _as_int(row["cost"])
+    cost = _as_int(row["cost"]) if prices is None else prices.get(row["id"])
+    removed = _row_get(row, "fp_status") == "removed_11e"
+    if removed:
+        cost = None
     container = (row["detachment_name"] or "").strip()
 
     md, warns = html_to_markdown(row["description"])
@@ -217,16 +236,23 @@ def render_enhancement(row: sqlite3.Row, faction_zh: str,
     if cost is not None:
         L += ["**分数**：{} 分".format(cost), ""]
     L += ["## 携带限制", "", limit or "（源文本未提供）", ""]
+    if removed:
+        L[:0] = ["> 历史资料 · 此强化已从第 11 版分队中移除。", ""]
+    elif _unverified_enhancement(row, prices):
+        L[:0] = [f"> {_UNVERIFIED}。", ""]
 
     fm = WikiPageFrontmatter(
         id=str(row["id"]), name_zh=name_zh, name_en=name_en,
         aliases=_superseded_zh(name_en, db_zh, enh_names),
         faction=faction_zh, type="enhancement",
-        detachment=container, cost=cost,
+        detachment=container, cost=cost, current_play=False if removed else None,
         sources=[{"book": SOURCE_NOTE}], updated="2026-07-26",
     )
     fm.generate_tags()
-    return WikiPage(fm=fm, body=escape_table_pipes("\n".join(L).rstrip() + "\n")), warns
+    body = "\n".join(L).rstrip() + "\n"
+    if removed:
+        body = canonicalize_known_terms(body)
+    return WikiPage(fm=fm, body=escape_table_pipes(body)), warns
 
 
 # ── 渲染：分队 ─────────────────────────────────────────────────────
@@ -356,7 +382,7 @@ def _alloc_slug(used: Dict[str, int], base: str) -> str:
     return base if used[base] == 1 else "{}-{}".format(base, used[base])
 
 
-def generate_all(db_path: Path, wiki_root: Path) -> Dict[str, Any]:
+def generate_all(db_path: Path, wiki_root: Path, *, use_ledger_prices: bool = True) -> Dict[str, Any]:
     """生成全部 分队/战略/增强 页，返回对账报告。"""
     conn = sqlite3.connect(str(db_path))
     conn.row_factory = sqlite3.Row
@@ -390,6 +416,7 @@ def generate_all(db_path: Path, wiki_root: Path) -> Dict[str, Any]:
             "SELECT * FROM stratagems ORDER BY id").fetchall()
         enh_rows = conn.execute(
             "SELECT * FROM enhancements ORDER BY id").fetchall()
+        prices = verified_enhancement_costs(conn) if use_ledger_prices else None
         det_rows = conn.execute(
             "SELECT * FROM detachments ORDER BY id").fetchall()
 
@@ -447,7 +474,7 @@ def generate_all(db_path: Path, wiki_root: Path) -> Dict[str, Any]:
                      page.fm.aliases)
         for row, rel, _slug in plan_e:
             fzh = _faction_zh(row["faction_id"])
-            page, warns = render_enhancement(row, fzh or "", zh_names, det_zh)
+            page, warns = render_enhancement(row, fzh or "", zh_names, det_zh, prices=prices)
             if reviewed:
                 mark_page(page, policy, faction=row["faction_id"], parent_id=row["detachment_id"])
                 if page.fm.current_play is False:
@@ -478,14 +505,17 @@ def generate_all(db_path: Path, wiki_root: Path) -> Dict[str, Any]:
             enh_links = sorted((rel, _title(_zh_name(r["name"],
                                                      _row_get(r, "name_zh") or None,
                                                      zh_names.get("enhancements", {})),
-                                            r["name"]))
-                               for r, rel in info["enh"] if not container_current or policy.current(
-                                   fid, "enhancement", r["id"], parent_id=r["detachment_id"]))
+                                            r["name"]) + (f"（{_UNVERIFIED}）"
+                                                          if _unverified_enhancement(r, prices) else ""))
+                               for r, rel in info["enh"]
+                               if not container_current or (_row_get(r, "fp_status") != "removed_11e"
+                                   and policy.current(fid, "enhancement", r["id"], parent_id=r["detachment_id"])))
             strat_links = sorted((rel, _title(_zh_name(r["name_en"], r["name_zh"],
                                                        zh_names.get("stratagems", {})),
                                               r["name_en"]))
-                                 for r, rel in info["strat"] if not container_current or policy.current(
-                                     fid, "stratagem", r["id"], parent_name=name))
+                                 for r, rel in info["strat"]
+                                 if not container_current or (_row_get(r, "fp_status") != "removed_11e"
+                                     and policy.current(fid, "stratagem", r["id"], parent_name=name)))
             page, warns = render_detachment(name, fzh or "", rules, enh_links,
                                             strat_links, zh_names, det_id,
                                             det_zh.get(name))

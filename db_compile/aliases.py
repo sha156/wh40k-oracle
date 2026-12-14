@@ -102,6 +102,10 @@ REVIEWED_AMBIGUOUS_ZH = {
         ("000000381", "Strike Squad", "GK", None),
         ("000000411", "Strike Team", "TAU", None),
     ),
+    "技术祭司机械教士": (
+        ("000001396", "Tech-Priest Enginseer", "AM", None),
+        ("000000840", "Tech-priest Enginseer", "AdM", None),
+    ),
 }
 
 

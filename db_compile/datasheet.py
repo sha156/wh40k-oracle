@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional, Tuple
 
+from db_compile.coverage_notes import LANCE_HOLD, held_profile
 from db_compile.entity_resolver import _sep_normalized
 from db_compile.tool_provenance import body_sources, canonical_points_source
 
@@ -157,6 +158,9 @@ def lookup_weapon_profiles(db_path: Path, name: str, offset: int, limit: int) ->
             "WHERE NULLIF(?, '') IN (weapon_name_key(w.name_zh), weapon_name_key(w.name_en)) "
             "ORDER BY u.faction_id, u.name_en, u.id, w.id", (_sep_normalized(name),),
         ).fetchall()
+        eligible = [row for row in rows if not held_profile(row["unit_id"], row["name_en"])]
+        disclosure = {"source_note": LANCE_HOLD} if len(eligible) != len(rows) else {}
+        rows = eligible
         profile_fields = ("range", "a", "bs_ws", "s", "ap", "d")
         profiles = set()
         matches = []
@@ -182,7 +186,7 @@ def lookup_weapon_profiles(db_path: Path, name: str, offset: int, limit: int) ->
                 sources_by_unit[unit_id] = [dict(source, unit_id=unit_id)
                                             for source in body_sources(conn, unit_id)]
         return {
-            "total": len(rows), "offset": offset, "profile_count": len(profiles),
+            **disclosure, "total": len(rows), "offset": offset, "profile_count": len(profiles),
             "next_offset": offset + limit if offset + limit < len(rows) else None,
             "matches": matches, "sources": [source for items in sources_by_unit.values() for source in items],
         }
@@ -237,6 +241,7 @@ def lookup_datasheet(db_path, unit_id: str) -> Optional[Datasheet]:
             for w in conn.execute(
                 "SELECT name_en, range, a, bs_ws, s, ap, d, keywords_json, name_zh "
                 "FROM weapons WHERE unit_id = ? ORDER BY id", (unit_id,))
+            if not held_profile(unit_id, w[0])
         ]
         from db_compile.source_reconcile import unit_sources
         try:

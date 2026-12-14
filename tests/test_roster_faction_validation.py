@@ -123,3 +123,24 @@ def test_legacy_enhancement_schema_keeps_known_selection_and_price(faction_db):
         RosterUnit("captain", "Captain", 1, is_warlord=True,
                    enhancement="SM Enhancement"),)))
     assert report.legal and report.total_points == 110
+
+
+def test_unmatched_price_does_not_count_toward_roster_total(faction_db):
+    from db_compile.mfm_source import write_ledger
+    from web_api.roster import list_enhancements
+
+    with sqlite3.connect(faction_db) as conn:
+        write_ledger(conn, {"fetched_at": "2026-12-10T10:00:00+00:00", "pages": {
+            "space-marines": {
+                "url": "https://40k-rules.warhammer-community.com/en/space-marines",
+                "sha256": "b" * 64,
+                "rows": [dict(kind="enhancement", section="DETACHMENTS", unit="Other Detachment",
+                              tier="ENHANCEMENTS", models="SM Enhancement", cost=10)],
+            },
+        }})
+    assert list_enhancements(faction_db, "sm-det", faction_id="SM")[0]["cost"] is None
+    report = validate(faction_db, Roster("SM", "sm-det", "strike_force", (
+        RosterUnit("captain", "Captain", 1, is_warlord=True,
+                   enhancement="SM Enhancement"),)))
+    assert report.total_points == 100
+    assert any(issue.code == "enh_unpriced" and issue.surfaced_only for issue in report.issues)

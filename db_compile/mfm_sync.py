@@ -85,7 +85,7 @@ def operational_factions(snapshot):
     return factions
 
 
-def _enhancements(conn, snapshot, apply=False):
+def _enhancement_targets(conn):
     cols = {r[1] for r in conn.execute("PRAGMA table_info(enhancements)")}
     if not {"id", "faction_id", "name", "detachment_name", "cost"} <= cols:
         raise RuntimeError("Enhancement table is missing required columns")
@@ -103,6 +103,70 @@ def _enhancements(conn, snapshot, apply=False):
         if key in aliases:
             raise ValueError(f"Duplicate official enhancement alias: {key}")
         aliases[key] = target
+    return db_rows, by_id, aliases
+
+
+def _enhancement_hits(targets, key, *, strict=True):
+    db_rows, by_id, aliases = targets
+    if key in db_rows:
+        return db_rows[key]
+    target = aliases.get(key)
+    if target is None or target["id"] not in by_id:
+        return []
+    current = by_id[target["id"]]
+    if current[:3] != (target["faction_id"], target["name"], target["detachment_name"]):
+        if strict:
+            raise ValueError(f"Official enhancement alias target changed: {target['id']}")
+        return []
+    return [(target["id"], current[3])]
+
+
+def verified_enhancement_costs(conn):
+    """Return agreed prices by identity, or None for pre-ledger databases."""
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(official_mfm_points)")}
+    if not columns:
+        return None
+    required = {"faction_slug", "kind", "section", "unit_name", "tier", "models", "cost",
+                "source_url", "source_sha256", "fetched_at"}
+    fields = {row[1] for row in conn.execute("PRAGMA table_info(enhancements)")}
+    if not required <= columns or not {"id", "name", "detachment_name", "faction_id", "cost"} <= fields:
+        return {}
+    publications = {}
+    for slug, url, digest, date in conn.execute(
+            "SELECT DISTINCT faction_slug,source_url,source_sha256,fetched_at FROM official_mfm_points"):
+        faction = mfm.MFM_SLUG_TO_FACTION.get(slug)
+        if (not faction or url not in {f"https://{host}.warhammer-community.com/en/{slug}"
+                                       for host in ("mfm", "40k-rules")}
+                or not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest)):
+            return {}
+        try:
+            dt.datetime.fromisoformat(date)
+        except (ValueError, TypeError):
+            return {}
+        if slug in publications:
+            return {}
+        publications[slug] = date
+    if len(set(publications.values())) != 1:
+        return {}
+    targets = _enhancement_targets(conn)
+    verified = {}
+    for slug, parent, name, cost in conn.execute(
+            "SELECT faction_slug,unit_name,models,cost FROM official_mfm_points "
+            "WHERE kind='enhancement' AND section='DETACHMENTS' AND tier='ENHANCEMENTS'"):
+        key = (mfm.MFM_SLUG_TO_FACTION[slug], _name_key(parent), _name_key(name))
+        hits = _enhancement_hits(targets, key, strict=False)
+        if len(hits) != 1:
+            continue
+        uid, stored = hits[0]
+        if type(cost) is not int or cost < 0 or cost != stored:
+            verified[uid] = None
+        else:
+            verified.setdefault(uid, cost)
+    return {uid: cost for uid, cost in verified.items() if cost is not None}
+
+
+def _enhancements(conn, snapshot, apply=False):
+    targets = _enhancement_targets(conn)
     prices = {}
     for slug in sorted(snapshot["pages"], key=lambda s: (s != "space-marines", s)):
         fid = mfm.MFM_SLUG_TO_FACTION.get(slug)
@@ -114,15 +178,7 @@ def _enhancements(conn, snapshot, apply=False):
                 prices[key] = row["cost"]
     changes, unmatched, matched = [], [], 0
     for key, cost in prices.items():
-        hits = db_rows.get(key, [])
-        if not hits and key in aliases:
-            target = aliases[key]
-            current = by_id.get(target["id"])
-            expected = (target["faction_id"], target["name"], target["detachment_name"])
-            if current and current[:3] != expected:
-                raise ValueError(f"Official enhancement alias target changed: {target['id']}")
-            if current:
-                hits = [(target["id"], current[3])]
+        hits = _enhancement_hits(targets, key)
         if not hits:
             unmatched.append({"faction": key[0], "detachment": key[1], "name": key[2], "cost": cost})
         for uid, old in hits:

@@ -239,16 +239,32 @@ def _question_card(conn, query):
     return None
 
 
-def _prefer_question_card(passages, identity):
-    """Move one verified card within existing Black Library positions, keeping PDF order and scope."""
+def _prefer_question_card(passages, identity, vectorstore, eligible):
+    """Fill an existing Black Library slot only with a unique, eligible indexed card."""
     slots = [index for index, passage in enumerate(passages) if passage["meta"].get("source") == "blacklibrary"]
-    matches = [index for index in slots if passages[index]["meta"].get("canonical_id") == identity["canonical_id"]]
-    if len(matches) != 1 or matches[0] == slots[0]:
+    if not slots or not isinstance(vectorstore, FAISS):
         return
-    selected = passages[matches[0]]
-    if any(selected["meta"].get(key) != value for key, value in identity.items()):
+    uid = identity["canonical_id"]
+    documents = getattr(vectorstore.docstore, "_dict", {})
+    matches = [(key, doc) for key, doc in documents.items()
+               if doc.metadata.get("source") == "blacklibrary" and doc.metadata.get("canonical_id") == uid]
+    if len(matches) != 1:
         return
-    for position in range(slots.index(matches[0]), 0, -1):
+    key, card = matches[0]
+    positions = [pos for pos, doc_id in vectorstore.index_to_docstore_id.items() if doc_id == key]
+    if len(positions) != 1 or not 0 <= positions[0] < vectorstore.index.ntotal:
+        return
+    if any(card.metadata.get(field) != value for field, value in identity.items()):
+        return
+    if not card.page_content.strip() or not eligible(card.metadata):
+        return
+    if any(doc_id != key and doc.metadata.get("source") == "blacklibrary"
+           and doc.page_content == card.page_content for doc_id, doc in documents.items()):
+        return
+    end = next((offset for offset, slot in enumerate(slots)
+                if passages[slot]["meta"].get("canonical_id") == uid), len(slots) - 1)
+    selected = {"id": passages[slots[end]]["id"], "text": card.page_content, "meta": card.metadata}
+    for position in range(end, 0, -1):
         passages[slots[position]] = passages[slots[position - 1]]
     passages[slots[0]] = selected
 
@@ -383,37 +399,34 @@ def _eligible_source(metadata, manifest, filter_books=None):
 
 
 @st.cache_resource(show_spinner="📚 构建关键词索引...", max_entries=2)
-def _build_bm25(_vectorstore, manifest_json, corpus_digest):
-    """
-    从 FAISS docstore 提取所有 Document，构建 BM25 索引。
-    注意：_vectorstore 前加下划线告诉 Streamlit 不要对其做哈希。
-    """
-    if _vectorstore is None:
+def _build_bm25(_documents, corpus_digest, top_k):
+    return BM25Retriever.from_documents(_documents, k=top_k, preprocess_func=chinese_tokenize)
+
+
+def _bm25_for_entries(entries):
+    """Cache by the ordered documents that actually contribute to term statistics."""
+    digest = hashlib.sha256()
+    documents = []
+    for key, doc in entries:
+        record = (key, getattr(doc, "id", None), doc.metadata, doc.page_content)
+        digest.update(json.dumps(record, sort_keys=True, ensure_ascii=False).encode("utf-8"))
+        documents.append(doc)
+    if not documents:
         return None
-    try:
-        # 从 FAISS docstore 提取所有文档
-        manifest = json.loads(manifest_json)
-        all_docs = [doc for doc in _vectorstore.docstore._dict.values()
-                    if _eligible_source(doc.metadata, manifest)]
-        if not all_docs:
-            return None
-        retriever = BM25Retriever.from_documents(
-            all_docs, k=BM25_TOP_K, preprocess_func=chinese_tokenize,
-        )
-        return retriever
-    except Exception as e:
-        st.warning(f"BM25 索引构建失败（将只使用向量检索）: {e}")
-        return None
+    return _build_bm25(documents, digest.hexdigest(), BM25_TOP_K)
 
 
 def build_bm25(_vectorstore):
     if _vectorstore is None:
         return None
-    digest = hashlib.sha256()
-    for doc_id, doc in _vectorstore.docstore._dict.items():
-        record = json.dumps((doc_id, doc.metadata, doc.page_content), sort_keys=True, ensure_ascii=False)
-        digest.update(record.encode("utf-8"))
-    return _build_bm25(_vectorstore, json.dumps(_CORPUS_MANIFEST, sort_keys=True), digest.hexdigest())
+    try:
+        return _bm25_for_entries(
+            (key, doc) for key, doc in _vectorstore.docstore._dict.items()
+            if _eligible_source(doc.metadata, _CORPUS_MANIFEST)
+        )
+    except Exception as e:
+        st.warning(f"BM25 索引构建失败（将只使用向量检索）: {e}")
+        return None
 
 
 def _scoped_bm25(vectorstore, retriever, filter_books, *, eligible_source=None):
@@ -424,8 +437,7 @@ def _scoped_bm25(vectorstore, retriever, filter_books, *, eligible_source=None):
     """
     stored = getattr(getattr(vectorstore, "docstore", None), "_dict", None)
     cached = getattr(retriever, "docs", None)
-    docs = stored.values() if stored is not None else cached
-    if docs is None:
+    if stored is None and cached is None:
         if filter_books or any(entry.get("status") == "historical"
                                for entry in _CORPUS_MANIFEST.get("books", {}).values()):
             raise ValueError("Historical BM25 scope requires an inspectable candidate corpus")
@@ -433,17 +445,14 @@ def _scoped_bm25(vectorstore, retriever, filter_books, *, eligible_source=None):
     if eligible_source is None:
         def eligible_source(metadata):
             return _eligible_source(metadata, _CORPUS_MANIFEST, filter_books)
-    eligible = [doc for doc in docs if eligible_source(doc.metadata)]
+    entries = stored.items() if stored is not None else enumerate(cached)
+    eligible = [(key, doc) for key, doc in entries if eligible_source(doc.metadata)]
     if not filter_books and cached is not None and len(eligible) == len(cached) and all(
         current.page_content == prior.page_content and current.metadata == prior.metadata
-        for current, prior in zip(eligible, cached)
+        for (_, current), prior in zip(eligible, cached)
     ):
         return retriever
-    if not eligible:
-        return None
-    return BM25Retriever.from_documents(
-        eligible, k=BM25_TOP_K, preprocess_func=chinese_tokenize,
-    )
+    return _bm25_for_entries(eligible)
 
 
 def _complete_fetch_k(vectorstore, minimum):
@@ -533,11 +542,14 @@ def hybrid_retrieve(
     raw_query = query          # the section lane scores the user's own words
     query = expand_query(query)
     from db_compile.lifecycle import Lifecycle, read_only
+    from db_compile.source_reconcile import stale_translation_filter
     archived_ids = set()
+    stale_translation = None
     question_card = None
     if _DB_PATH.is_file():
         with closing(read_only(_DB_PATH)) as conn:
             archived_ids = Lifecycle(conn).archived_unit_ids(conn)
+            stale_translation = stale_translation_filter(conn, archived_ids)
             if reranker is None and not filter_books and not required_sections:
                 question_card = _question_card(conn, raw_query)
     # A registry declaration also scopes indexes whose stored tags predate it.
@@ -546,6 +558,7 @@ def hybrid_retrieve(
     stored_docs = getattr(getattr(vectorstore, "docstore", None), "_dict", {})
     restrict_sources = any("listing_id" in doc.metadata or held_pdf(doc.metadata)
                            or not blacklibrary_searchable(doc.metadata)
+                           or (stale_translation and stale_translation(doc.metadata))
                            for doc in stored_docs.values())
     native_selection = restrict_sources and isinstance(vectorstore, FAISS)
     historical_stored = any(doc.metadata.get("status") == "historical"
@@ -559,6 +572,8 @@ def hybrid_retrieve(
                   or exact_layer_override or archived_ids)
 
     def eligible(metadata):
+        if stale_translation and stale_translation(metadata):
+            return False
         return metadata.get("canonical_id") not in archived_ids and _eligible_source(
             metadata, _CORPUS_MANIFEST, filter_books)
 
@@ -636,7 +651,7 @@ def hybrid_retrieve(
     ]
     if reranker is None:
         if question_card:
-            _prefer_question_card(passages, question_card)
+            _prefer_question_card(passages, question_card, vectorstore, eligible)
         top_passages = passages[:RERANK_TOP_N]
     else:
         try:

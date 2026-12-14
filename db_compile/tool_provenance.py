@@ -136,6 +136,32 @@ def body_sources(conn, unit_id):
     return sources
 
 
+def _published_tiers(data, points):
+    from db_compile.mfm import is_base_tier
+    from db_compile.point_tiers import minimum_unit_cost
+
+    rows = data["mfm"].get("tiers")
+    if type(points) is not int or not isinstance(rows, list):
+        return None
+    tiers = []
+    for row in rows:
+        if (not isinstance(row, dict) or type(row.get("cost")) is not int
+                or not all(isinstance(row.get(k), str) and row[k].strip() for k in ("tier", "models"))):
+            return None
+        tiers.append({key: row[key] for key in ("tier", "models", "cost")})
+    base = [{"desc": row["models"], "cost": row["cost"]}
+            for row in tiers if is_base_tier(row["tier"])]
+    items = data.get("items")
+    if items:
+        if not isinstance(items, list):
+            return None
+        stored = [{"desc": item.get("desc"), "cost": item.get("cost")}
+                  for item in items if isinstance(item, dict)]
+        if any(row not in stored for row in base):
+            return None
+    return tiers if minimum_unit_cost(base) == points else None
+
+
 def canonical_points_source(points_json, points):
     try:
         data = json.loads(points_json or "{}")
@@ -155,7 +181,7 @@ def canonical_points_source(points_json, points):
                             mfm_checked_at=mfm.get("checked_at"), tiers=mfm.get("tiers"))
         if mfm.get("current") is True:
             return citation(_MFM, captured_at, "snapshot_capture", status="published_snapshot",
-                            url=url, fetched_at=captured_at)
+                            url=url, fetched_at=captured_at, tiers=_published_tiers(data, points))
         if points is not None:
             return citation("结构库已存点数（未标记为当前）", status="stored_not_current")
     if points is not None:
