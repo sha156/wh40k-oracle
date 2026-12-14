@@ -1,5 +1,22 @@
 # 11 版基线 v3（2026-07-11 起用）
 
+## December 14 benchmark transport
+
+`scripts/qa_bench.py` now defaults to `--provider Sub2API`. Set `SUB2API_BASE_URL`
+and `SUB2API_API_KEY` in the local environment. The benchmark validates the
+selected gold before checking either setting or loading retrieval resources.
+Missing settings stop the run. There is no automatic provider fallback.
+
+The agent, classic recovery, grading, field extraction and dated-source checks
+use the website's pinned Astra model and reject another model's output. The
+result summary records the provider and model, never the connection settings.
+Legacy providers require explicit selection and their own credentials.
+
+The v3.7 command below makes billable requests. Use an approved data snapshot
+and a new output path. A run with the same answer and grading model is a
+diagnostic, not an independent assessment. Preserve the original scores and
+obtain a separate review of the actual answers before claiming acceptance.
+
 ## October 1 separate source-cited v3.7 candidate
 
 [`qa_gold_v3.7_source_cited.json`](qa_gold_v3.7_source_cited.json) contains all
@@ -67,13 +84,11 @@ score or proof of semantic judge accuracy. All 37 cited primary files and 73
 clause/card/absence probes pass against saved local bytes. No network, service,
 database update, manual commit or publication was performed.
 
-Root must review the exact candidate, integrate the independently reviewed
-official sources, and run a fresh 115-question benchmark with a judge distinct
-from production Flash, preserving historical results. After integration, the
-existing command is:
+The original review required a judge distinct from the production model.
+For an authorized diagnostic on the frozen 115-question set, use:
 
 ```powershell
-& 'D:/Project/py/RAG/.venv/Scripts/python.exe' scripts/qa_bench.py --gold benchmarks/v3_edition11/qa_gold_v3.7_source_cited.json --path agent --workers 6 --out <new-result-path.json>
+& 'D:/Project/py/RAG/.venv/Scripts/python.exe' scripts/qa_bench.py --provider Sub2API --gold benchmarks/v3_edition11/qa_gold_v3.7_source_cited.json --path agent --workers 6 --out <new-result-path.json>
 ```
 
 See [the acceptance and handoff report](../../docs/superpowers/reports/2026-10-01-versioned-benchmark-acceptance.md)

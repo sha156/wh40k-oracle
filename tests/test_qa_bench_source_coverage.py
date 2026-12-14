@@ -27,7 +27,7 @@ def client_with(payloads):
         if isinstance(value, Exception):
             raise value
         text = value if isinstance(value, str) else json.dumps(value)
-        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text))])
+        return SimpleNamespace(model=kwargs["model"], choices=[SimpleNamespace(message=SimpleNamespace(content=text))])
 
     return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create))), calls
 
@@ -175,7 +175,8 @@ def test_actual_offline_api_harness_coverage_and_outputs(
                [{"SV": ["2+" if wrong_stat else "3+"], "W": ["9" if wrong_stat else "2"]}])
     replies += [coverage_reply(row["coverage_contract"], answer, qualified)]
     client, calls = client_with(replies)
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "offline-sentinel")
+    monkeypatch.setenv("SUB2API_BASE_URL", "https://offline.invalid/v1")
+    monkeypatch.setenv("SUB2API_API_KEY", "offline-sentinel")
     monkeypatch.setattr(qa_bench, "make_client", lambda *a: client)
     monkeypatch.setattr(qa_bench, "init_resources", lambda: (None,) * 5)
     monkeypatch.setattr(qa_bench, "answer_classic", lambda *a: (answer, []))
@@ -297,10 +298,11 @@ def test_complete_115_row_cli_runs_without_exclusion_or_coverage_auto_award(tmp_
             text = json.dumps(coverage_reply(contract, request["answer"]))
         else:
             text = "✅ offline fixture"
-        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text))])
+        return SimpleNamespace(model=kwargs["model"], choices=[SimpleNamespace(message=SimpleNamespace(content=text))])
 
     client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "offline-sentinel")
+    monkeypatch.setenv("SUB2API_BASE_URL", "https://offline.invalid/v1")
+    monkeypatch.setenv("SUB2API_API_KEY", "offline-sentinel")
     monkeypatch.setattr(qa_bench, "make_client", lambda *a: client)
     monkeypatch.setattr(qa_bench, "init_resources", lambda: (None,) * 5)
     monkeypatch.setattr(qa_bench, "answer_agent", lambda *a: (rows[a[-1]]["gold"] or "Intrinsic fixture", [], {}))

@@ -42,11 +42,12 @@ def _write(path, document):
 
 
 def _offline(monkeypatch, messages, on_init=None, verdict="✅"):
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "offline-test-sentinel")
+    monkeypatch.setenv("SUB2API_BASE_URL", "https://offline.invalid/v1")
+    monkeypatch.setenv("SUB2API_API_KEY", "offline-test-sentinel")
 
     def create(**kwargs):
         messages.append(kwargs["messages"])
-        return SimpleNamespace(choices=[SimpleNamespace(
+        return SimpleNamespace(model=kwargs["model"], choices=[SimpleNamespace(
             message=SimpleNamespace(content=f"{verdict} Offline fixture verdict."))])
 
     client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
@@ -153,7 +154,7 @@ def test_cli_invalid_selection_fails_before_credentials_resources_or_output(
             "" if invalid == "empty_tail" else 1)
         _write(selected, document)
     output = tmp_path / "must-not-exist.json"
-    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.delenv("SUB2API_API_KEY", raising=False)
 
     def forbidden(*args):
         pytest.fail("invalid selected gold reached resources or client initialization")
@@ -213,7 +214,7 @@ def test_cli_invalid_identity_rejected_before_credentials_resources_or_worker(
     selected = tmp_path / "invalid.json"
     _write(selected, document)
     output = tmp_path / "must-not-exist.json"
-    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.delenv("SUB2API_API_KEY", raising=False)
 
     def forbidden(*args):
         pytest.fail("invalid canonical identity reached benchmark work")

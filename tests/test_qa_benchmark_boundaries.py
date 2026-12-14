@@ -39,13 +39,14 @@ def fake_client(raw):
 
     def create(**kwargs):
         calls.append(kwargs)
-        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=raw))])
+        return SimpleNamespace(model=kwargs["model"], choices=[SimpleNamespace(message=SimpleNamespace(content=raw))])
 
     return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create))), calls
 
 
 def run_main(monkeypatch, selected, out, mode):
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "offline-test-sentinel")
+    monkeypatch.setenv("SUB2API_BASE_URL", "https://offline.invalid/v1")
+    monkeypatch.setenv("SUB2API_API_KEY", "offline-test-sentinel")
     argv = ["qa_bench", "--gold", str(selected), "--out", str(out), "--workers", "1"]
     argv += ["--layered"] if mode == "layered" else ["--path", "classic"]
     monkeypatch.setattr(sys, "argv", argv)

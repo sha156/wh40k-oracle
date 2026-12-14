@@ -12,6 +12,7 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import urlparse
 
+from agent.openai_policy import completion_options, completion_text
 from scripts.benchmark_json import loads_benchmark_json
 
 SCHEMA = "dated-source-v1"
@@ -222,10 +223,10 @@ def check_source_coverage(model, client, item, answer):
                     "question": item["question"], "contract": {
                         key: value for key, value in contract.items() if key != "source_ids"
                     }, "answer": answer,
-                }, ensure_ascii=False)}], temperature=0.0, max_tokens=1800, stream=False,
+                }, ensure_ascii=False)}], stream=False, **completion_options(model, 1800, 0.0),
             response_format={"type": "json_object"},
         )
-        result = loads_benchmark_json(response.choices[0].message.content)
+        result = loads_benchmark_json(completion_text(response, model))
         check.update(result, status=validate_coverage_evidence(contract, answer, result))
     except Exception as exc:
         # Do not turn a coverage API/parse failure into acceptance or dump credentials.

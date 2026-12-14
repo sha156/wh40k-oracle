@@ -17,9 +17,8 @@ datasheet 与 data_refined 核心规则），judge 由「凭感觉 intrinsic」�
 判分说明：题有 gold answer 时用 judge_gold 对标权威标准答案打分（数值/规则错即 ❌）；
 无 gold 的题（仅 Q63）回落 intrinsic judge。同一 judge 逻辑同判两条路径 → 对比公平。
 
-用法（需 Clash 代理 + DEEPSEEK_API_KEY）：
-  export HTTPS_PROXY=http://127.0.0.1:7897 HTTP_PROXY=http://127.0.0.1:7897
-  DEEPSEEK_API_KEY=sk-xxx .venv/Scripts/python.exe scripts/qa_bench.py \
+用法（默认读取 SUB2API_BASE_URL 和 SUB2API_API_KEY）：
+  .venv/Scripts/python.exe scripts/qa_bench.py \
       --path agent --out qa_agent_results.json [--limit N] [--workers 6]
 """
 from __future__ import annotations
@@ -43,6 +42,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
 from scripts.benchmark_json import loads_benchmark_json
+from agent.openai_policy import (ASTRA_MODEL, completion_options, completion_text,
+                                 create_openai_client, rejects_response_format)
 from agent.public_errors import public_failure
 from scripts.qa_source_coverage import (
     apply_source_coverage, check_source_coverage, coverage_ceiling, validate_source_contracts,
@@ -55,8 +56,9 @@ warnings.filterwarnings("ignore")
 QA_SOURCE = REPO_ROOT / "qa_gold.json"
 
 _PROVIDERS = {
-    "DeepSeek": ("https://api.deepseek.com", "deepseek-chat"),
-    "ZhipuAI (GLM-4)": ("https://open.bigmodel.cn/api/paas/v4/", "glm-4-flash"),
+    "Sub2API": (None, ASTRA_MODEL, "SUB2API_API_KEY"),
+    "DeepSeek": ("https://api.deepseek.com", "deepseek-chat", "DEEPSEEK_API_KEY"),
+    "ZhipuAI (GLM-4)": ("https://open.bigmodel.cn/api/paas/v4/", "glm-4-flash", "ZHIPUAI_API_KEY"),
 }
 
 _JUDGE_SYSTEM = """你是战锤40K规则问答系统的答案质检员。给定【问题】与系统【回答】
@@ -108,9 +110,9 @@ def judge_retrieval(model, client, question, passages):
             {"role": "user", "content": f"【问题】{question}\n\n【段落】\n"
                                         f"{_format_passages_for_judge(passages)}"},
         ],
-        temperature=0.0, max_tokens=120, stream=False,
+        stream=False, **completion_options(model, 120, 0.0),
     )
-    text = resp.choices[0].message.content
+    text = completion_text(resp, model)
     return parse_verdict(text), (text or "").strip().replace("\n", " ")[:200]
 
 
@@ -125,9 +127,9 @@ def judge_generation(model, client, question, passages, answer, gold=None):
                                         f"{_format_passages_for_judge(passages)}\n\n"
                                         f"【回答】{answer}"},
         ],
-        temperature=0.0, max_tokens=120, stream=False,
+        stream=False, **completion_options(model, 120, 0.0),
     )
-    text = resp.choices[0].message.content
+    text = completion_text(resp, model)
     return parse_verdict(text), (text or "").strip().replace("\n", " ")[:200]
 
 
@@ -281,11 +283,20 @@ def _gold_provenance(data, source, raw):
     }
 
 
-def make_client(provider):
-    from openai import OpenAI
+def _connection_settings(provider):
+    base_url, _, key_name = _PROVIDERS[provider]
+    if base_url is None:
+        base_url = os.environ.get("SUB2API_BASE_URL", "").strip().rstrip("/")
+        if not base_url:
+            raise SystemExit("缺少 SUB2API_BASE_URL 环境变量")
+    key = os.environ.get(key_name, "").strip()
+    if not key:
+        raise SystemExit(f"缺少 {key_name} 环境变量")
+    return key, base_url
 
-    base_url, _ = _PROVIDERS[provider]
-    return OpenAI(api_key=os.environ["DEEPSEEK_API_KEY"], base_url=base_url)
+
+def make_client(provider):
+    return create_openai_client(*_connection_settings(provider))
 
 
 def init_resources():
@@ -344,11 +355,9 @@ def answer_classic(app, vs, bm25, reranker, provider, model, client, question, *
             {"role": "system", "content": context},
             {"role": "user", "content": question},
         ],
-        temperature=0.1,
-        max_tokens=1600,
-        stream=False,
+        stream=False, **completion_options(model, 1600, 0.1),
     )
-    answer = _with_dated_note(resp.choices[0].message.content, passages)
+    answer = _with_dated_note(completion_text(resp, model), passages)
     if prior_evidence:
         answer = prior_evidence.prepend_to(answer)
     return answer, _dedup_sources(passages, prior_evidence.sources if prior_evidence else ())
@@ -366,9 +375,9 @@ def retrieve_and_answer_classic(app, vs, bm25, reranker, model, client, question
             {"role": "system", "content": context},
             {"role": "user", "content": question},
         ],
-        temperature=0.1, max_tokens=1600, stream=False,
+        stream=False, **completion_options(model, 1600, 0.1),
     )
-    return _with_dated_note(resp.choices[0].message.content, passages), passages
+    return _with_dated_note(completion_text(resp, model), passages), passages
 
 
 def run_one_layered(ctx, item):
@@ -416,9 +425,8 @@ def answer_agent(app, vs, bm25, reranker, tools, provider, model, client, questi
     from agent.llm_client import OpenAICompatLLMClient
     from agent.loop import AgentLoop
 
-    llm = OpenAICompatLLMClient(
-        api_key=os.environ["DEEPSEEK_API_KEY"], provider=provider, temperature=0.1,
-    )
+    gateway = {"base_url": str(client.base_url), "model": ASTRA_MODEL} if provider == "Sub2API" else {}
+    llm = OpenAICompatLLMClient(provider=provider, client=client, temperature=0.1, **gateway)
     result = AgentLoop(llm=llm, tools=tools).run(question)
     meta = {
         "intent": result.intent,
@@ -488,11 +496,9 @@ def judge(model, client, question, answer):
             {"role": "system", "content": _JUDGE_SYSTEM},
             {"role": "user", "content": f"【问题】{question}\n\n【回答】{answer}"},
         ],
-        temperature=0.0,
-        max_tokens=120,
-        stream=False,
+        stream=False, **completion_options(model, 120, 0.0),
     )
-    text = resp.choices[0].message.content
+    text = completion_text(resp, model)
     return parse_verdict(text), (text or "").strip().replace("\n", " ")[:200]
 
 
@@ -527,9 +533,9 @@ def judge_gold(model, client, question, gold, answer):
             {"role": "user", "content": f"【问题】{question}\n\n【标准答案】{gold}\n\n"
                                         f"【回答】{answer}"},
         ],
-        temperature=0.0, max_tokens=120, stream=False,
+        stream=False, **completion_options(model, 120, 0.0),
     )
-    text = resp.choices[0].message.content
+    text = completion_text(resp, model)
     return parse_verdict(text), (text or "").strip().replace("\n", " ")[:200]
 
 
@@ -726,15 +732,17 @@ def extract_answer_fields(model, client, question, answer, fields):
         model=model,
         messages=[{"role": "system", "content": sys_prompt},
                   {"role": "user", "content": user}],
-        temperature=0.0, max_tokens=300, stream=False,
+        stream=False, **completion_options(model, 300, 0.0),
     )
     try:
         resp = client.chat.completions.create(
             response_format={"type": "json_object"}, **kwargs
         )
-    except Exception:
+    except Exception as error:
+        if not rejects_response_format(error):
+            raise
         resp = client.chat.completions.create(**kwargs)
-    text = resp.choices[0].message.content or ""
+    text = completion_text(resp, model) or ""
     try:
         obj = json.loads(text)
     except Exception:
@@ -820,7 +828,7 @@ def main():
                     help="Gold JSON path (absolute or caller-relative); defaults to QA_SOURCE")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--workers", type=int, default=6)
-    ap.add_argument("--provider", default="DeepSeek")
+    ap.add_argument("--provider", choices=tuple(_PROVIDERS), default="Sub2API")
     ap.add_argument("--layered", action="store_true",
                     help="分层评测：检索层/生成层两列（仅经典链）")
     args = ap.parse_args()
@@ -831,13 +839,12 @@ def main():
     questions = _project_questions(gold_data, args.limit)
     gold_by_id = {row["id"]: row for row in gold_data["details"]}
 
-    if not os.environ.get("DEEPSEEK_API_KEY"):
-        raise SystemExit("缺少 DEEPSEEK_API_KEY 环境变量")
+    _connection_settings(args.provider)
 
     if args.layered and args.path != "classic":
         raise SystemExit("--layered 目前仅支持 --path classic（agent 路径检索散在工具调用里，待扩展）")
 
-    _, model = _PROVIDERS[args.provider]
+    _, model, _ = _PROVIDERS[args.provider]
     mode = "layered" if args.layered else args.path
     print(f"[qa_bench] mode={mode} n={len(questions)} workers={args.workers} model={model}")
 
@@ -890,6 +897,7 @@ def main():
             "degraded_count": degraded_n,
             "wall_time": f"{time.time() - t_start:.1f}s",
         }
+    summary["model"] = model
     summary["gold_source"] = _gold_provenance(gold_data, gold_source, gold_raw)
     checks = [r["source_coverage_check"] for r in results if "source_coverage_check" in r]
     if checks:
