@@ -319,7 +319,7 @@ def _review_diff(before: dict, after: dict) -> dict:
 def _authority_worker(stage: Path) -> None:
     """Run only within the copied interpreter import root (called by -I child)."""
     from db_compile import authority_rebuild, retained_metadata, update
-    from db_compile.mfm_source import load_snapshot
+    from db_compile.mfm_source import MfmNeedsReview, load_snapshot, page_path
     from db_compile.mfm_sync import operational_factions
     from db_compile.downloads import DocEntry, diff_category
 
@@ -342,13 +342,12 @@ def _authority_worker(stage: Path) -> None:
         if not raw_manifest.get("pages") or any(
                 not re.fullmatch(r"[a-z0-9-]+", slug) for slug in raw_manifest["pages"]):
             raise ValueError("Invalid MFM raw page identity")
-        if {p.name for p in raw.glob("*.html")} != {
-                slug + ".html" for slug in raw_manifest["pages"]}:
+        if set(raw.rglob("*.html")) != {page_path(raw, slug) for slug in raw_manifest["pages"]}:
             raise ValueError("MFM raw page membership differs from manifest")
         snapshot = load_snapshot(raw)
         cache = json.loads(cfg.mfm_json.read_text(encoding="utf-8"))
         for slug, meta in raw_manifest["pages"].items():
-            if _fingerprint(raw / (slug + ".html")) != {
+            if _fingerprint(page_path(raw, slug)) != {
                     k: meta[k] for k in ("bytes", "sha256")}:
                 raise ValueError("Raw MFM byte binding failed")
         if (snapshot != cache.get("source_snapshot") or cache.get("failed")
@@ -424,6 +423,9 @@ def _authority_worker(stage: Path) -> None:
             "authority_verification": rebuild.verification, "authority_plan_sha256": rebuild.plan_sha256,
             "retained_bundle_sha256": rebuild.bundle_sha256})
     except BaseException as error:
+        if isinstance(error, MfmNeedsReview):
+            _write_json(stage / "mfm-review.json", error.report)
+            failure_reason = str(error)
         if isinstance(error, authority_rebuild.MFMConvergenceError):
             if error.build is not None:
                 results.append(asdict(update.build_stage_result(cfg, error.build)))
@@ -533,13 +535,17 @@ def _capture_sources(stage: Path) -> None:
     """Capture prices/list and parse the parent-rendered catalogue in the audited child."""
     from urllib.parse import urlsplit
     from db_compile import downloads, mfm_sync
-    from db_compile.mfm_source import _Tree
+    from db_compile.mfm_source import MfmNeedsReview, _Tree
     from scripts.fetch_blacklibrary_snapshot import Snapshot
     import requests
 
     trial = stage / "trial"
     cache = trial / "db_sources/mfm/mfm_points.json"
-    mfm_sync.fetch_cache(cache)
+    try:
+        mfm_sync.fetch_cache(cache)
+    except MfmNeedsReview as error:
+        _write_json(stage / "mfm-review.json", error.report)
+        raise
     snapshots = list((cache.parent / "snapshots").iterdir())
     if len(snapshots) != 1:
         raise ValueError("Fresh MFM capture did not produce exactly one snapshot")
@@ -851,6 +857,11 @@ def run_staged_update(
             process.wait()
         status.update(status="failed_incomplete", error_type=type(error).__name__)
         status.update(phase="failed", output_manifest_complete=False, promotable=False)
+        review = stage / "mfm-review.json"
+        if review.exists():
+            report = json.loads(review.read_bytes())
+            status.update(status="needs_review", unknown_mfm_pages=report["unknown_mfm_pages"],
+                          parsed_factions=report["parsed_factions"])
         try:
             _verify_retained(stage, selected)
             if sorted(bsdata.glob("*.cat")) != catalogue_paths:

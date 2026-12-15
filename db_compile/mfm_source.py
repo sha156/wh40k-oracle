@@ -13,8 +13,40 @@ import sqlite3
 from contextlib import closing
 from html.parser import HTMLParser
 from pathlib import Path
+from typing import Literal
 
+from db_compile import mfm
 from db_compile.point_tiers import WARGEAR_OPTIONS
+
+
+RULE_PAGES: dict[str, Literal["core_rules", "update_log"]] = {
+    "core-rules": "core_rules", "update-log": "update_log",
+}
+
+
+class MfmNeedsReview(RuntimeError):
+    def __init__(self, unknown, parsed_factions):
+        self.report = {"status": "needs_review", "unknown_mfm_pages": unknown,
+                       "parsed_factions": parsed_factions}
+        super().__init__("MFM needs_review: " + ", ".join(unknown))
+
+
+def classify_mfm_page(slug: str, html: str) -> Literal["faction", "core_rules", "update_log", "unknown"]:
+    # A broken faction must still pass the strict price parser.
+    if slug in mfm.MFM_SLUG_TO_FACTION:
+        return "faction"
+    if slug in RULE_PAGES:
+        heading = slug.replace("-", " ").upper()
+        if any(n.tag == "h1" and n.text().upper() == heading for n in _Tree(html).root.walk()):
+            return RULE_PAGES[slug]
+    return "unknown"
+
+
+def page_path(root: Path, slug: str) -> Path:
+    # Retained snapshots from before the rules split have a flat layout.
+    if slug in RULE_PAGES and (root / "rules_pages").is_dir():
+        return root / "rules_pages" / (slug + ".html")
+    return root / (slug + ".html")
 
 
 class _Node:
@@ -139,11 +171,21 @@ def load_snapshot(snapshot_dir):
     root = Path(snapshot_dir)
     manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
     pages = {}
+    unknown = []
     for slug, meta in manifest["pages"].items():
-        raw = (root / (slug + ".html")).read_bytes()
+        raw = page_path(root, slug).read_bytes()
         if hashlib.sha256(raw).hexdigest() != meta["sha256"]:
             raise ValueError(f"Source hash mismatch: {slug}")
-        pages[slug] = dict(parse_source_page(raw.decode("utf-8")), **meta)
+        html = raw.decode("utf-8")
+        kind = classify_mfm_page(slug, html)
+        if kind == "unknown":
+            unknown.append(slug)
+        elif kind == "faction":
+            pages[slug] = dict(parse_source_page(html), **meta)
+    if unknown:
+        raise MfmNeedsReview(unknown, len(pages))
+    if not pages:
+        raise mfm.MfmParseBroken("No official faction pages")
     return {"fetched_at": manifest["fetched_at"], "pages": pages}
 
 
