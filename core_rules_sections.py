@@ -517,17 +517,23 @@ class SectionLane:
                     hops[(section.book, section.key)], s, u)
 
         units = sorted(range(len(flat)), key=ranking)
-        if values is not None and not parts and not explicit and len(candidates) > MAX_SECTIONS:
-            # Several headings on one overview page can otherwise displace every
-            # linked step. Give each page's best paragraph a turn in score order.
+        if (values is not None and not parts and not explicit and len(candidates) > MAX_SECTIONS
+                and any(hops[section.book, section.key] for section in candidates)):
             best_by_page = {}
-            for i in units:
-                section = candidates[positions[i][0]]
+            leading_sections = {}
+            for position in units:
+                section_index = positions[position][0]
+                section = candidates[section_index]
                 page = self._positions[section.chunks[0]].metadata.get("page")
-                if type(page) is int and page > 0:
-                    best_by_page.setdefault((section.book, page), i)
-            first = set(best_by_page.values())
-            units.sort(key=lambda i: i not in first)
+                page_key = (section.book, page) if type(page) is int and page > 0 else None
+                if len(leading_sections) < MAX_SECTIONS:
+                    leading_sections.setdefault(section_index, page_key)
+                if page_key is not None:
+                    best_by_page.setdefault(page_key, position)
+            pages = list(leading_sections.values())
+            if any(pages.count(key) > MAX_SECTIONS // 2 for key in best_by_page):
+                first = set(best_by_page.values())
+                units.sort(key=lambda position: position not in first)
         chosen: dict[int, list[int]] = {}
         spent: dict[int, int] = {}
         total = 0
