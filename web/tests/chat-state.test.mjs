@@ -73,6 +73,7 @@ test("real backend null-bearing optional fields restore safely", () => {
   backend.answer.entityCard = {
     nameZh: "基里曼", nameEn: "Roboute Guilliman", pts: "355", role: null, invuln: null,
     stats: [], ranged: [], melee: [], abilities: [{ name: "Example", text: "Preserved", tag: null, rich: null }],
+    blacklibrary: { sourceId: "27", abilities: [{ name: "熔岩之主", text: "原文" }], keywords: ["步兵"], factionKeywords: [], factionLabels: [] },
     composition: [], keywords: "INFANTRY", faction: "SM", src: "Structured database", wiki: "unit.md",
     loadout: null, damaged: null, leads: null, legend: null, factionKeywords: null,
   };
@@ -80,6 +81,10 @@ test("real backend null-bearing optional fields restore safely", () => {
   assert.equal(restored.length, 1);
   assert.equal(restored[0].answer.entityCard.nameEn, "Roboute Guilliman");
   assert.equal(restored[0].answer.entityCard.abilities[0].text, "Preserved");
+  assert.deepEqual(restored[0].answer.entityCard.blacklibrary, backend.answer.entityCard.blacklibrary);
+  const malformed = structuredClone(backend);
+  malformed.answer.entityCard.blacklibrary.abilities[0].text = { broken: true };
+  assert.deepEqual(restoreTranscript(serializeTranscript([malformed])), []);
   assert.equal(restored[0].answer.trace[0].note, undefined);
   assert.deepEqual(restored[0].answer.calc, backend.answer.calc);
   backend.answer.calc.push(null);

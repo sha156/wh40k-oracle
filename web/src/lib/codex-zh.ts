@@ -1,4 +1,4 @@
-import type { KeywordRef, RichText } from "./answer";
+import type { KeywordRef } from "./answer";
 
 // 《核心规则》02.02、02.04。只替换标签，保留属性值和骰式。
 export const statLabels: Record<string, string> = {
@@ -27,42 +27,7 @@ const terms: Record<string, string> = {
   unaligned: "无阵营", harlequins: "丑角", ynnari: "死神军", "plague legions": "瘟疫军团",
   "scintillating legions": "璀璨军团", "legions of excess": "纵欲军团", "blood legions": "鲜血军团",
   characters: "角色", "dedicated transports": "专属运输载具", fortifications: "防御工事", other: "其他",
-  infantry: "步兵", character: "角色", "epic hero": "史诗英雄", captain: "连长", imperium: "帝国",
-  tacticus: "战术型", vehicle: "载具", chaos: "混沌", grenades: "手雷", smoke: "烟雾", fly: "飞行",
-  transport: "运输载具", "shadow legion": "暗影军团", walker: "步行机甲", nurgle: "纳垢",
-  titanic: "泰坦级", undivided: "混沌无分", aircraft: "飞行器", tzeentch: "奸奇", khorne: "恐虐",
-  psyker: "灵能者", daemon: "恶魔", mounted: "骑乘", damned: "受诅者", monster: "巨兽",
-  "great devourer": "大吞噬者", dreadnought: "无畏机甲", battleline: "战线", squadron: "中队",
-  "dedicated transport": "专属运输载具", terminator: "终结者", towering: "巍峨", regiment: "团",
-  artillery: "炮兵", slaanesh: "色孽", "jump pack": "跳跃背包", "jump packs": "跳跃背包",
-  "chaos lord": "混沌领主", fortification: "防御工事", "vanguard invader": "先锋入侵者",
-  ravenwing: "鸦翼", deathwing: "死翼", sorcerer: "巫师", skitarii: "护教军", officer: "军官",
-  "ordo xenos": "异形审判庭", "speed freeks": "飙车狂", synapse: "突触", "kill team": "杀戮小队",
-  summoned: "召唤", "disc of tzeentch": "奸奇飞盘", beast: "野兽", beasts: "野兽", retinue: "随从",
-  battlesuit: "战斗服", broadside: "舷炮", platoon: "排", swarm: "虫群", markerlight: "标记光", kroot: "克鲁特",
-  "tech-priest": "技术神甫", "land raider": "兰德掠袭者", "chapter master": "战团长",
-  "command squad": "指挥小队", chaplain: "牧师", librarian: "智库员", lieutenant: "副官",
-  "death company": "死亡连", inquisitor: "审判官", "daemon prince": "恶魔王子",
-  "rukkatrukk squigbuggy": "跳跳送餐车", "twin boltgun": "双联爆弹枪", "hand flamer": "手持喷火器",
-  "sword brother": "剑卫兄弟", neophytes: "新兵", initiates: "初阶战士",
-  "wolf guard headtakers": "狼卫猎首者", "hunting wolves": "猎狼", "tidewall defence platform": "潮墙防御平台",
-  slugga: "突突手枪", "runtherd's toolz": "矮精监军的工具", "big shoota": "大突突枪",
-  "kannon - frag": "大炮（破片）", "kannon - shell": "大炮（炮弹）", killkannon: "杀戮大炮",
-  lobba: "抛射炮", "zzap gun": "电击炮", "crushin' bulk": "碾压车身", "grabbin' klaw": "抓钩爪",
-  "wreckin' ball": "破坏球", "guardian spear": "守护长矛", boltgun: "爆弹枪", "gun stock": "枪托",
-  "verutum lance": "猎手长枪", "adrathic combi-destructor": "阿德拉斯复合毁灭枪",
-  "solarite power gauntlet": "耀日动力拳套", "sentinel blade": "哨戒之刃", flamer: "喷火器",
-  "adrathic devastator": "阿德拉斯毁灭炮", "arachnus volley cannon": "阿拉克努斯齐射炮",
-  "lastrum bolt cannon": "拉斯特鲁姆爆弹炮", "twin corvae las-pulser": "双联科尔维激光脉冲炮",
-  "solarite power lance": "耀日动力长枪", "executioner greatblade": "处刑者巨剑",
-  "infernus firepike": "炼狱火矛", "lastrum storm bolter": "拉斯特鲁姆风暴爆弹枪",
-  "solarite power talon": "耀日动力爪", "arachnus blaze carronade": "阿拉克努斯烈焰短炮",
-  "twin lastrum bolt cannon": "双联拉斯特鲁姆爆弹炮", "twin neutronium cascade projectors": "双联中子级联投射器",
-  "armoured hull": "装甲车体", "kinetic destroyer": "动能毁灭者手枪", "tarsus buckler": "塔尔苏斯圆盾",
-  frame: "机体", mobile: "机动", phobos: "潜袭型", gravis: "重型", "cult mechanicus": "机械教派",
-  "fire warrior": "火战士", crisis: "危机", ghostkeel: "幽灵鳍", riptide: "激流", stealth: "隐形",
-  "shield-captain": "盾卫连长", "anathema psykana": "灵能克星", "dawneagle jetbike": "黎明之鹰喷气摩托",
-  "beast snagga": "猎兽小子", "warboss": "战争头目", "mega armour": "重型装甲", grots: "矮精",
+  character: "角色", battleline: "战线", "dedicated transport": "专属运输载具", fortification: "防御工事",
 };
 
 export function hasChinese(text?: string | null): boolean {
@@ -76,14 +41,7 @@ export function chineseTerm(text: string): string | undefined {
 }
 
 export function unitLabel(unit: { nameEn: string; nameZh: string | null }) {
-  return hasChinese(unit.nameZh) ? unit.nameZh! : chineseTerm(unit.nameEn) ?? unit.nameEn;
-}
-
-export function localComposition(line: RichText): RichText {
-  return line.map(part => part.t === "text" ? {
-    ...part,
-    s: part.s.replace(/\b[a-z]+(?: [a-z]+)*\b/gi, word => chineseTerm(word) ?? word),
-  } : part);
+  return hasChinese(unit.nameZh) ? unit.nameZh! : unit.nameEn;
 }
 
 export function keywordLabels(text: string, nameEn: string, nameZh: string) {

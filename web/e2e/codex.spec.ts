@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("test_card_shows_reference_translation_with_original_toggle", async ({ page }) => {
+test("黑图书馆与结构库分别展示，保留官方中文与来源标记", async ({ page }) => {
   // Exercise the field-source contract independently of the installed snapshot.
   await page.route("**/codex/units/*?lang=zh", async route => {
     const response = await route.fetch();
@@ -9,10 +9,13 @@ test("test_card_shows_reference_translation_with_original_toggle", async ({ page
       url: "https://example.org/source", capturedAt: "2026-12-14", sha256: "a".repeat(64) }];
     card.abilities = [
       { tag: "官方中文", name: "官方译名", text: "已收录的官方译文" },
-      { tag: "黑图书馆", name: "黑图书馆译名", text: "已收录的黑图书馆译文" },
       { name: "One Shot", text: "The bearer can only shoot with this weapon once per battle." },
       { name: "One Shot", text: "An amended rule." },
     ];
+    card.blacklibrary = {
+      sourceId: "fixture", keywords: ["来源关键词"], factionKeywords: [], factionLabels: [],
+      abilities: [{ name: "黑图书馆译名", text: "已收录的黑图书馆译文" }],
+    };
     await route.fulfill({ response, json: { card } });
   });
   await page.goto("/codex");
@@ -20,14 +23,31 @@ test("test_card_shows_reference_translation_with_original_toggle", async ({ page
   await expect(page.getByRole("link", { name: "社区镜像，非官方" })).toHaveAttribute("href", "https://example.org/source");
   await expect(page.getByText(/已收录的官方译文/)).toBeVisible();
   await expect(page.getByText(/已收录的黑图书馆译文/)).toBeVisible();
-  await expect(page.getByText(/每场战斗中，持有者只能使用此武器射击一次/)).toBeVisible();
-  await expect(page.getByText(/An amended rule/)).toBeVisible();
-  const toggle = page.getByText("参考译文 · 查看技能原文");
+  await expect(page.getByText(/来源关键词/)).toBeVisible();
+  await expect(page.getByText(/参考译文|每场战斗中，持有者只能使用此武器射击一次/)).toHaveCount(0);
+  const toggle = page.getByText("查看结构库技能原文（2 条）");
   await expect(toggle).toHaveCount(1);
   const original = page.getByText(/The bearer can only shoot/);
   await expect(original).not.toBeVisible();
   await toggle.click();
   await expect(original).toBeVisible();
+  await expect(page.getByText(/An amended rule/)).toBeVisible();
+});
+
+test("中文资料为空时只提供可展开的原文", async ({ page }) => {
+  await page.route("**/codex/units/*?lang=zh", async route => {
+    const response = await route.fetch();
+    const { card } = await response.json();
+    delete card.blacklibrary;
+    card.abilities = [{ name: "Unto the Anvil", text: "While this model is leading a unit, each time a model in that unit makes a melee attack, you can re-roll the Wound roll." }];
+    await route.fulfill({ response, json: { card } });
+  });
+  await page.goto("/codex");
+  await page.locator("main ul button").first().click();
+  await expect(page.getByText(/奔赴铁砧|锤击铁砧|参考译文/)).toHaveCount(0);
+  await expect(page.getByText("Unto the Anvil")).not.toBeVisible();
+  await page.getByText("暂无中文技能，查看原文（1 条）").click();
+  await expect(page.getByText("Unto the Anvil")).toBeVisible();
 });
 
 /** 图鉴页冒烟：阵营→单位→兵牌装配，以及中英切换只换文案不换数值。 */
@@ -50,7 +70,7 @@ test("图鉴：选单位出兵牌，中英切换保留数值", async ({ page }) 
   await expect(table.getByRole("columnheader", { name: "射击技巧" })).toBeVisible();
   await expect(page.getByText("Broadside Battlesuits", { exact: true })).not.toBeVisible();
   const firstRange = await table.locator("tbody tr:first-child td:nth-child(2)").innerText();
-  const ability = page.getByText("参考译文 · 查看技能原文").first();
+  const ability = page.getByText(/查看结构库技能原文|暂无中文技能，查看原文/).first();
   await expect(ability).toBeVisible();
   await ability.click();
   await expect(page.locator("details[open]").first()).toContainText("Advanced Armour");

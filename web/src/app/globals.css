@@ -172,8 +172,6 @@
 
 /* ============ 官方版式兵牌表格（Wahapedia table.wp） ============ */
 @layer components {
-  /* 桌面不设 min-width：武器名可换行、关键词独立成行，7 列在 ≥600px 容器内全显示
-     （用户验收：不要横滑）；手机端媒体查询里恢复 min-width + 容器横滑 */
   .tbl-wp {
     width: 100%;
     border-collapse: collapse;
@@ -234,7 +232,20 @@
   @media (max-width: 679.98px) {
     .tbl-wp {
       font-size: 12px;
-      min-width: 480px; /* 手机 7 列挤不下，保留容器横滑 */
+    }
+    .tbl-wp th,
+    .tbl-wp td {
+      padding-inline: 3px;
+      letter-spacing: normal;
+    }
+    .tbl-wp td:first-child {
+      overflow-wrap: anywhere;
+    }
+    .tbl-wp th:nth-child(4),
+    .tbl-wp th:nth-child(6) {
+      width: 3em;
+      text-wrap: balance;
+      white-space: normal;
     }
   }
 }

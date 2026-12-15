@@ -308,6 +308,7 @@ def unit_card(
     lang="en"：全英文（能力一律 abilities 表、武器名英文）。
     数值两种模式都用英文权威表。未找到返回 None。"""
     from db_compile.blacklibrary import load_zh_detail
+    from db_compile.blacklibrary_cards import card_sources
     from db_compile.datasheet import load_abilities, lookup_datasheet
 
     conn = sqlite3.connect(str(db_path))
@@ -322,7 +323,10 @@ def unit_card(
         ds_dict = asdict(ds)
         meta = _load_meta(conn, unit_id)
         zh_composition: List[str] = []
+        community = None
         if lang == "zh":
+            if not decision:
+                zh, community = card_sources(conn, db_path, unit_id, zh)
             name_map = _localize_weapon_names(ds_dict, zh)
             _localize_weapon_keywords(conn, ds_dict)
             _localize_composition(ds_dict)
@@ -337,6 +341,7 @@ def unit_card(
             "datasheet": ds_dict,
             # en 模式不给中文层 → _abilities 走英文表、name_zh 仍由 datasheet 提供
             "datasheet_zh": zh if lang == "zh" else None,
+            "blacklibrary": community,
             "abilities": load_abilities(conn, unit_id),
             "meta": meta,
             "faction_keywords": _load_faction_keywords(conn, unit_id),

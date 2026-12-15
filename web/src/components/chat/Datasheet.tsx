@@ -1,6 +1,5 @@
 import type { Ability, EntityCard, WeaponRow } from "@/lib/answer";
-import { chineseAbility } from "@/lib/ability-zh";
-import { chineseTerm, keywordLabels, localComposition, localKeyword, localLoadout, sourceNotice, statLabels, unitLabel } from "@/lib/codex-zh";
+import { chineseTerm, hasChinese, keywordLabels, localKeyword, localLoadout, sourceNotice, statLabels, unitLabel } from "@/lib/codex-zh";
 import { LocalText, Original } from "../codex/Original";
 import { KeywordChip, KeywordList } from "../ui/KeywordChip";
 import { KwBar } from "../ui/KwBar";
@@ -23,7 +22,7 @@ function WeaponTable({ caption, skillHead, rows, original }: WeaponTableProps) {
         {caption}
       </div>
       <div className="mb-3 overflow-x-auto">
-        <table aria-label={caption} className="tbl-wp [&_th]:whitespace-nowrap [&_.num]:whitespace-nowrap">
+        <table aria-label={caption} className="tbl-wp tablet:[&_th]:whitespace-nowrap [&_.num]:whitespace-nowrap">
           <thead>
             <tr>
               <th>武器</th>
@@ -37,7 +36,7 @@ function WeaponTable({ caption, skillHead, rows, original }: WeaponTableProps) {
             {rows.map((w, index) => (
               <tr key={`${w.name}-${index}`} className={w.hot ? "hot" : undefined}>
                 <td>
-                  {original ? w.name : chineseTerm(w.name) ?? w.name}
+                  {w.name}
                   {/* 词条逐条可悬停查官方解释；查不到真源的那条退成纯文本（KeywordChip 内判） */}
                   {w.kw && w.kw.length > 0 ? (
                     <KeywordList items={original ? w.kw : w.kw.map(localKeyword)} className="kw" />
@@ -88,26 +87,47 @@ function AbilityBody({ ability }: { ability: Ability }) {
   );
 }
 
-function AbilityRow({ ability, original }: { ability: Ability; original: boolean }) {
-  const translated = original ? null : chineseAbility(ability.name, ability.text ?? "");
-  const source = (
-    <>
+function AbilityRow({ ability }: { ability: Ability }) {
+  return (
+    <div className="border-b border-dotted border-[#c2c6b8] py-[7px] text-[12.8px] leading-[1.55] whitespace-pre-line text-[#23261f] last:border-b-0">
       {ability.tag ? (
         <span className="mr-[6px] inline-block bg-gw-red/12 px-[5px] py-px font-cond text-[10.5px] font-bold tracking-[1.2px] text-gw-red uppercase">
           {ability.tag}
         </span>
       ) : null}
       <b>{ability.name}</b>{ability.text ? <>：<AbilityBody ability={ability} /></> : null}
-    </>
+    </div>
   );
+}
+
+function CardAbilities({ card, original }: { card: EntityCard; original: boolean }) {
+  const source = original ? undefined : card.blacklibrary;
+  const chinese = card.abilities.filter((ability) => hasChinese(ability.text ?? ability.name));
+  const rows = original ? card.abilities : chinese;
+  const originals = original ? [] : card.abilities.filter((ability) => !chinese.includes(ability));
+  const community = source?.abilities.filter((entry) => !rows.some(
+    (row) => row.name === entry.name && row.text === entry.text,
+  )) ?? [];
+  if (!card.abilities.length && !community.length) return null;
+  const label = community.length ? "查看结构库技能原文" : rows.length ? "其余技能仅有原文" : "暂无中文技能，查看原文";
   return (
-    <div className="border-b border-dotted border-[#c2c6b8] py-[7px] text-[12.8px] leading-[1.55] text-[#23261f] last:border-b-0">
-      {translated ? (
+    <div className="mt-3">
+      <SectionTitle>技能</SectionTitle>
+      {rows.map((ability, index) => <AbilityRow key={index} ability={ability} />)}
+      {community.length > 0 && (
         <>
-          <b>{translated.name}</b>{translated.description && `：${translated.description}`}
-          <Original label="参考译文 · 查看技能原文">{source}</Original>
+          <p className="text-[12px] leading-relaxed text-[#545b4e]">
+            黑图书馆 · 社区译文{source?.capturedAt && ` · 采集于 ${source.capturedAt.slice(0, 10)}`}
+            {originals.length > 0 && "。条目和版本可能与结构库原文不同。"}
+          </p>
+          {community.map((ability, index) => <AbilityRow key={index} ability={ability} />)}
         </>
-      ) : source}
+      )}
+      {originals.length > 0 && (
+        <Original label={`${label}（${originals.length} 条）`}>
+          {originals.map((ability, index) => <AbilityRow key={index} ability={ability} />)}
+        </Original>
+      )}
     </div>
   );
 }
@@ -162,7 +182,9 @@ export function Datasheet({ card, primaryEn = false, showBadge = true }: Datashe
   const faction = chineseTerm(factionName) ?? "暂无中文译名";
   const standardSource = card.src === `L3 结构库 · ${factionName}`;
   const notice = primaryEn ? "" : sourceNotice(card.src);
-  const keywords = (text: string) => primaryEn ? text : keywordLabels(text, card.nameEn, unitLabel(card));
+  const factionLabels = primaryEn ? undefined : card.blacklibrary?.factionLabels ?? card.blacklibraryFactionLabels;
+  const keywords = (text: string, labels?: string[]) => primaryEn ? text
+    : labels?.length ? labels.join("，") : keywordLabels(text, card.nameEn, unitLabel(card));
   return (
     // @container：内部双栏/单栏按「容器」宽度切换（图鉴详情栏 ~740px 单栏免横滑，
     // 聊天页 ~1060px 双栏），不看视口
@@ -204,14 +226,7 @@ export function Datasheet({ card, primaryEn = false, showBadge = true }: Datashe
           <WeaponTable caption="远程武器" original={primaryEn} skillHead="BS" rows={card.ranged} />
           <WeaponTable caption="近战武器" original={primaryEn} skillHead="WS" rows={card.melee} />
 
-          {card.abilities.length > 0 ? (
-            <div className="mt-3">
-              <SectionTitle>技能</SectionTitle>
-              {card.abilities.map((a, i) => (
-                <AbilityRow key={`${a.name}-${i}`} ability={a} original={primaryEn} />
-              ))}
-            </div>
-          ) : null}
+          <CardAbilities card={card} original={primaryEn} />
 
           {card.damaged ? (
             <div className="mt-3 border-l-4 border-gw-red bg-[#f3e6e6] px-3 py-2 text-[12.5px] leading-[1.55] text-[#23261f]">
@@ -240,7 +255,7 @@ export function Datasheet({ card, primaryEn = false, showBadge = true }: Datashe
           <SectionTitle>单位构成</SectionTitle>
           {card.composition.map((line, i) => (
             <p key={i} className="py-[3px] text-[12.5px] text-[#3a3e34]">
-              <Rich text={primaryEn ? line : localComposition(line)} numClass="font-cond font-bold" />
+              <Rich text={line} numClass="font-cond font-bold" />
             </p>
           ))}
 
@@ -261,21 +276,21 @@ export function Datasheet({ card, primaryEn = false, showBadge = true }: Datashe
         </aside>
       </div>
 
-      <KwBar faction={primaryEn ? card.faction : `阵营：${faction}`}>{keywords(card.keywords)}</KwBar>
-      {card.factionKeywords ? (
+      <KwBar faction={primaryEn ? card.faction : `阵营：${faction}`}>{keywords(card.keywords, card.blacklibrary?.keywords)}</KwBar>
+      {card.factionKeywords || (!primaryEn && !!card.blacklibrary?.factionKeywords.length) ? (
         <div className="flex flex-wrap items-baseline gap-2 bg-[#0e1619] px-3.5 py-1.5 font-cond text-[11.5px] tracking-[1px] text-[#8fa39d]">
           <span className="text-[10.5px] tracking-[2px] text-[#5e716b] uppercase">
             阵营关键词
           </span>
-          {keywords(card.factionKeywords)}
+          {keywords(card.factionKeywords ?? "", card.blacklibrary?.factionKeywords)}
         </div>
       ) : null}
-      {card.blacklibraryFactionLabels?.length ? (
+      {factionLabels?.length ? (
         <div className="flex flex-wrap items-baseline gap-2 bg-[#0e1619] px-3.5 py-1.5 font-cond text-[11.5px] tracking-[1px] text-[#8fa39d]">
           <span className="text-[10.5px] tracking-[2px] text-[#5e716b]">
             黑图书馆阵营标签
           </span>
-          {keywords(card.blacklibraryFactionLabels.join("，"))}
+          {factionLabels.join("，")}
         </div>
       ) : null}
       <div className="bg-[#10191c] px-3.5 py-1 text-[12px] text-[#a9bcb6] [overflow-wrap:anywhere]">
@@ -286,7 +301,8 @@ export function Datasheet({ card, primaryEn = false, showBadge = true }: Datashe
           <p>{[card.nameEn, card.role, card.faction].filter(Boolean).join(" · ")}</p>
           <p>{card.keywords}</p>
           <p>{card.factionKeywords}</p>
-          <p>{card.blacklibraryFactionLabels?.join("、")}</p>
+          <p>{factionLabels?.join("、")}</p>
+          {card.blacklibrary && <p>黑图书馆 · 兵牌编号 {card.blacklibrary.sourceId}</p>}
           {standardSource || notice || card.fieldSources?.length ? <p>{card.src}</p> : null}
           {card.wiki ? <p>{card.wiki}</p> : null}
         </Original>

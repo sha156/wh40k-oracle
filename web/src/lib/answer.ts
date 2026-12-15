@@ -122,6 +122,14 @@ export interface EntityCard {
   composition: RichText[];
   keywords: string; // 单位关键词
   factionKeywords?: string; // 阵营关键词
+  blacklibrary?: {
+    sourceId: string;
+    capturedAt?: string;
+    abilities: Ability[];
+    keywords: string[];
+    factionKeywords: string[];
+    factionLabels: string[];
+  };
   blacklibraryFactionLabels?: string[] | null;
   legend?: string; // 背景文案
   faction: string;

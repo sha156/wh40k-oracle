@@ -1,16 +1,6 @@
-"""zh_coverage：兵牌中文技能覆盖对账。
+"""zh_coverage：核对本地中文技能缓存。空数组只表示该次导入未收录技能。
 
-技能中文正文的唯一来源是黑图书馆（`unit_zh_detail.abilities_json`）——`abilities`
-表的 `text_zh` 全库无一个中文字符。所以「某单位页上的技能为什么还是英文」只有三种
-可能，本模块把 units 全表**无遗漏地**归进这几类并报绝对数：
-
-1. `zh_ok`          —— 有中文层且技能非空，页面显示中文
-2. `zh_row_empty`   —— 有中文层但 `abilities_json` 是 []：**源里就是空的**，
-                       黑图作者只填了属性/武器没填技能，抓多少次都一样
-3. `absent_*`       —— 库里这个单位在黑图侧根本没有（或有条目但没 detail 正文）
-
-红线：查不到就是查不到。本模块只做对账与点名，**不生成任何中文正文**——
-补不齐的单位在页面上逐字退回英文（`entity_card._abilities` 的既有行为）。
+此处统计原始记录，包含仅有标题的条目。页面可展示的正文还取决于身份、版本和独立的黑图书馆快照。
 
 CLI：`.\\.venv\\Scripts\\python.exe -m db_compile zh-coverage [--json 路径]`
 """
@@ -115,16 +105,16 @@ def format_report(rep: Dict[str, Any], name_limit: int = 40) -> str:
         f"黑图书馆源：list {s['list_entries']} 条 / detail {s['detail_records']} 条"
         f"（含正文 {s['detail_records_with_payload']}）",
         f"库内 units：{rep['total']}",
-        f"  ① 有中文技能（页面显示中文）        : {c['zh_ok']}",
-        f"  ② 有中文层但技能为空（源里就是空的）: {c['zh_row_empty_abilities']}",
+        f"  ① 本地缓存有技能条目（含标题）      : {c['zh_ok']}",
+        f"  ② 本地缓存的技能列表为空            : {c['zh_row_empty_abilities']}",
         f"  ③ 源里有条目但无正文               : {c['absent_source_entry_without_detail']}",
         f"  ④ 源里有条目但未抓到/未入库         : {c['absent_source_entry_not_fetched']}",
-        f"  ⑤ 源里根本没有这个单位             : {c['absent_source_has_no_entry']}",
+        f"  ⑤ 本地清单未匹配到该单位           : {c['absent_source_has_no_entry']}",
         f"  合计校验：{sum(c.values())} == {rep['total']}"
         f" {'OK' if sum(c.values()) == rep['total'] else '❌ 分类漏项'}",
     ]
-    for cat, title in (("zh_row_empty_abilities", "② 源里技能为空（补不到，页面退英文）"),
-                       ("absent_source_entry_without_detail", "③ 源里条目无正文（补不到）"),
+    for cat, title in (("zh_row_empty_abilities", "② 本地技能列表为空，需核对黑图书馆最新记录"),
+                       ("absent_source_entry_without_detail", "③ 本地条目无正文"),
                        ("absent_source_entry_not_fetched", "④ 源里有条目却没入库（可查）")):
         names = [f"{u['name_zh'] or u['name_en']}({u['id']})"
                  for u in rep["units"] if u["category"] == cat]

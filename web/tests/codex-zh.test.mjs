@@ -10,14 +10,13 @@ test("shared errors provide Chinese actions and respect the server retry interva
   assert.match(apiError(new TypeError("Failed to fetch")), /检查网络/);
   assert.equal(apiError(new Error("回答传输中断")), "回答传输中断");
 });
-import { chineseTerm, keywordLabels, localComposition, localKeyword, localLoadout, sourceNotice, statLabels, unitLabel } from "../src/lib/codex-zh.ts";
+import { chineseTerm, keywordLabels, localKeyword, localLoadout, sourceNotice, statLabels, unitLabel } from "../src/lib/codex-zh.ts";
 
 test("Codex maps exact faction, role and keyword labels, including the unit's own name", () => {
   assert.equal(chineseTerm("Space Marines"), "星际战士");
   assert.equal(chineseTerm("T’au Empire"), "钛帝国");
   assert.equal(chineseTerm("Characters"), "角色");
-  assert.equal(keywordLabels("Infantry，Character，Epic Hero，Captain，Imperium，Adrax Agatone，Tacticus", "Adrax Agatone", "阿加通连长"),
-    "步兵，角色，史诗英雄，连长，帝国，阿加通连长，战术型");
+  assert.equal(keywordLabels("步兵，Adrax Agatone，Tacticus", "Adrax Agatone", "阿加通连长"), "步兵，阿加通连长，1 项暂无译名");
   assert.equal(keywordLabels("Salamanders, ADEPTUS ASTARTES", "", ""), "火蜥蜴，阿斯塔特修会");
   assert.equal(keywordLabels("Captain Extra，步兵", "Captain", "连长"), "步兵，1 项暂无译名");
   assert.equal(statLabels.OC, "目标控制");
@@ -44,14 +43,10 @@ test("only known Chinese equipment names lose the API's residual plural suffix",
   assert.equal(localLoadout("本模型装备：2 导弹仓s；2 other items。", ["导弹仓"]), "本模型装备：2 导弹仓；2 other items。");
 });
 
-test("unit, equipment and composition use exact labels while preserving published names and numbers", () => {
+test("untranslated units and equipment never acquire a client-supplied game name", () => {
   const unit = { nameEn: "Rukkatrukk Squigbuggy", nameZh: null };
-  assert.equal(unitLabel(unit), "跳跳送餐车");
+  assert.equal(unitLabel(unit), unit.nameEn);
   assert.equal(unitLabel({ ...unit, nameZh: "已收录的译名" }), "已收录的译名");
-  assert.equal(chineseTerm("Twin boltgun"), "双联爆弹枪");
-  assert.equal(chineseTerm("Hand flamer"), "手持喷火器");
-  const count = Object.freeze({ t: "num", s: "3" });
-  const line = localComposition([count, { t: "text", s: " Wolf Guard Headtakers — " }]);
-  assert.equal(line[0], count);
-  assert.equal(line[1].s, " 狼卫猎首者 — ");
+  assert.equal(chineseTerm("Twin boltgun"), undefined);
+  assert.equal(chineseTerm("Hand flamer"), undefined);
 });

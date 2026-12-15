@@ -15,7 +15,7 @@ from db_compile.ability_localization import (ability_content_text,
                                              localized_ability_name,
                                              matched_ability_entries,
                                              split_ability_entries)
-from web_api.contract import Ability, DamagedProfile, EntityCard, Stat, WeaponRow
+from web_api.contract import Ability, BlackLibraryText, DamagedProfile, EntityCard, Stat, WeaponRow
 from web_api.keyword_refs import (KW_CLOSE, KW_OPEN, ability_spans, resolve_all,
                                   strip_markers)
 from web_api.richtext import to_richtext
@@ -122,6 +122,12 @@ def _zh_ability(item: dict) -> Ability:
     return _ability(tag, name, item.get("contentHtml"), ability_content_text(item.get("content")))
 
 
+def _community_ability(item: dict) -> Ability:
+    ability = _zh_ability(item)
+    ability.name = re.sub(r"\s*[（(]\s*\d+\s*(?:分|点数|pts?)\s*[）)]\s*$", "", ability.name, flags=re.I)
+    return ability
+
+
 def _eng_abilities(raw: Any) -> List[Ability]:
     """abilities 表条目 [{name_en/name, text/text_zh}] → Ability 列表（英文，完整覆盖）。"""
     if not isinstance(raw, list):
@@ -224,6 +230,16 @@ def build_entity_card(
     lang = str(tool_result.get("lang") or "zh")
     zh_entries, faction_labels = split_ability_entries(
         (zh or {}).get("能力") or (zh or {}).get("abilities"))
+    community = tool_result.get("blacklibrary") if lang == "zh" else None
+    source_text = None
+    if community:
+        zh_entries = []
+        source_text = BlackLibraryText(
+            sourceId=community["id"], capturedAt=community.get("fetched_at"),
+            abilities=[_community_ability(item) for item in community["entries"]],
+            keywords=community["keywords"], factionKeywords=community["faction_keywords"],
+            factionLabels=community["labels"],
+        )
     weapons = ds.get("weapons") or []
     ranged = [_weapon_row(w, hot_weapon, lang) for w in weapons if w.get("kind") == "ranged"]
     melee = [_weapon_row(w, hot_weapon, lang) for w in weapons if w.get("kind") == "melee"]
@@ -255,6 +271,7 @@ def build_entity_card(
         ranged=ranged,
         melee=melee,
         abilities=_abilities(zh_entries, tool_result.get("abilities")),
+        blacklibrary=source_text,
         blacklibraryFactionLabels=tool_result.get("blacklibrary_faction_labels") or faction_labels or None,
         loadout=loadout,
         damaged=damaged,
