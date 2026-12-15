@@ -18,7 +18,7 @@ import os
 import re
 import sys
 import json
-import shutil
+from uuid import uuid4
 import argparse
 import time
 import hashlib
@@ -73,8 +73,10 @@ from langchain_community.document_loaders import PyMuPDFLoader
 from langchain_community.vectorstores import FAISS
 from langchain_experimental.text_splitter import SemanticChunker
 from langchain_core.documents import Document
+from langchain_core.embeddings import Embeddings
 from corpus_manifest import classify_book, classify_book_with_origin, load_manifest
-from corpus_policy import active_pdf_digest, check_incremental_sources, is_excluded_source, require_active_source
+from corpus_policy import (active_pdf_digest, check_incremental_sources, is_excluded_source,
+                           passage_sources, require_active_source, reviewed_chunks)
 from hf_embeddings_compat import build_huggingface_embeddings
 from md_chunker import load_refined_book
 
@@ -112,6 +114,8 @@ def parse_args():
                         help="不把黑图书馆中文 datasheet 注入 L1 检索层")
     parser.add_argument("--reuse-vectors", action="store_true",
                         help="Reuse exact-text vectors from the old index; only use when the embedding model and settings are unchanged")
+    parser.add_argument('--adoption-bundle', type=Path,
+                        help='Use reviewed English and Chinese general pages for Universal Rules Updates on rebuild')
     return parser.parse_args()
 
 
@@ -252,6 +256,53 @@ def build_embeddings():
     return embeddings
 
 
+class RebuildVectors(Embeddings):
+    """Offline exact reuse from a trusted copy. A cache miss requires a normal rebuild."""
+
+    def __init__(self, folder):
+        self.store = FAISS.load_local(str(folder), self, allow_dangerous_deserialization=True)
+        self.positions = {}
+        self.identities = {}
+        for pos, key in self.store.index_to_docstore_id.items():
+            doc = self.store.docstore.search(key)
+            self.positions[doc.page_content] = pos
+            self.identities.setdefault(self.identity(doc), []).append(pos)
+
+    @staticmethod
+    def identity(doc):
+        meta = doc.metadata
+        return (meta.get('book'), meta.get('canonical_id'), meta.get('locale'),
+                meta.get('page'), doc.page_content)
+
+    def embed_query(self, text):
+        if text not in self.positions:
+            raise ValueError('Missing exact vector, rebuild without --reuse-vectors')
+        return self.store.index.reconstruct(self.positions[text]).tolist()
+
+    def embed_documents(self, texts):
+        return [self.embed_query(text) for text in texts]
+
+    def ordered_vectors(self, chunks):
+        # BM25 ties depend on insertion order. Preserve UUIDs only for the same source.
+        by_key = {key: pos for pos, key in self.store.index_to_docstore_id.items()}
+        ordered = []
+        for doc in chunks:
+            positions = self.identities.get(self.identity(doc), [])
+            if doc.id in by_key:
+                pos = by_key[doc.id]
+            elif len(positions) == 1:
+                pos = positions[0]
+                doc.id = self.store.index_to_docstore_id[pos]
+            else:
+                pos = self.positions.get(doc.page_content)
+            if pos is None or self.store.docstore.search(self.store.index_to_docstore_id[pos]).page_content != doc.page_content:
+                raise ValueError('Missing exact vector, rebuild without --reuse-vectors')
+            ordered.append((pos, doc))
+        ordered.sort(key=lambda pair: pair[0])
+        chunks[:] = [doc for _, doc in ordered]
+        return [self.store.index.reconstruct(pos) for pos, _ in ordered]
+
+
 def build_faiss_with_progress(chunks: list[Document], embeddings, reusable_vectors=None) -> FAISS:
     """
     逐批对 chunks 编码并构建 FAISS，附带 tqdm 进度条。
@@ -259,10 +310,13 @@ def build_faiss_with_progress(chunks: list[Document], embeddings, reusable_vecto
     """
     from langchain_community.vectorstores.utils import DistanceStrategy
 
+    reusable_vectors = reusable_vectors or {}
+    if isinstance(embeddings, RebuildVectors):
+        vectors = embeddings.ordered_vectors(chunks)
+    else:
+        vectors = [reusable_vectors.get(doc.page_content) for doc in chunks]
     texts    = [c.page_content for c in chunks]
     metas    = [c.metadata for c in chunks]
-    reusable_vectors = reusable_vectors or {}
-    vectors = [reusable_vectors.get(text) for text in texts]
     missing = [i for i, vector in enumerate(vectors) if vector is None]
     # Similar lengths reduce padding without truncating any source text.
     missing.sort(key=lambda i: len(texts[i]))
@@ -288,6 +342,7 @@ def build_faiss_with_progress(chunks: list[Document], embeddings, reusable_vecto
         text_embeddings=text_embedding_pairs,
         embedding=embeddings,
         metadatas=metas,
+        ids=[doc.metadata.get('passage_id') or doc.id or str(uuid4()) for doc in chunks],
     )
     return store
 
@@ -317,7 +372,7 @@ def delete_stale_chunks(store, sources: set) -> int:
     """
     wanted = {_source_key(s) for s in sources}
     stale_ids = [doc_id for doc_id, doc in store.docstore._dict.items()
-                 if _source_key(doc.metadata.get("source")) in wanted]
+                 if _source_key(doc.metadata.get('original_source', doc.metadata.get('source'))) in wanted]
     if stale_ids:
         store.delete(stale_ids)
     return len(stale_ids)
@@ -344,11 +399,8 @@ def main():
         print(f"❌ 在 {data_dir} 目录下未找到可入库的 PDF 文件")
         sys.exit(1)
 
-    # ── 清空重建 ──
-    if args.rebuild and VECTOR_STORE_PATH.exists():
-        print("🗑️  清空旧索引...")
-        shutil.rmtree(VECTOR_STORE_PATH)
-
+    if args.adoption_bundle and not args.rebuild:
+        raise ValueError('--adoption-bundle requires --rebuild')
     VECTOR_STORE_PATH.mkdir(parents=True, exist_ok=True)
 
     print(f"\n📚 发现 {len(pdf_files)} 个 PDF 文件")
@@ -374,7 +426,7 @@ def main():
     print(f"\n🔄 待处理: {len(to_process)} 个文件\n")
 
     # ── 加载嵌入模型 ──
-    embeddings = build_embeddings()
+    embeddings = RebuildVectors(VECTOR_STORE_PATH) if args.rebuild and args.reuse_vectors else build_embeddings()
 
     # ── 语料层级清单（11版迁移S1）：书名 → edition/layer ──
     manifest = load_manifest(MANIFEST_PATH)
@@ -392,12 +444,21 @@ def main():
 
         try:
             base_meta = {"source": str(pdf_path), "book": get_book_name(pdf_path)}
+            if args.adoption_bundle and pdf_path.name == 'Universal Rules Updates.pdf':
+                from scripts.stage_f3_f4_source_adoption import select_documents
+                for locale in ('en', 'zh'):
+                    page, = select_documents(args.adoption_bundle, locale, listing='42')
+                    all_new_chunks.append(Document(**page))
+                processed_log[str(pdf_path)] = f'{pdf_files[pdf_path]}|{refined_fingerprint(pdf_path)}'
+                continue
             refined = load_refined_book(pdf_path, REFINED_DIR, base_meta)
 
             if refined is not None:
                 chunks = refined
                 tqdm.write(f"  🧩 {pdf_path.name}: 使用 LLM 重构结果，"
                            f"{len(chunks)} 个条目 chunk")
+            elif pdf_path.name.casefold() in passage_sources():
+                raise ValueError(f'Review missing refined passages: {pdf_path.name}')
             else:
                 pages = load_pdf(pdf_path)
                 pages = [p for p in pages if len(p.page_content.strip()) > 20]
@@ -418,6 +479,7 @@ def main():
             for c in chunks:
                 c.metadata.update(tag)
                 c.metadata["raw_pdf_sha256"] = pdf_files[pdf_path]
+            chunks = reviewed_chunks(pdf_path, chunks)
             key = "{}版/{}".format(tag["edition"], tag["layer"])
             layer_stats[key] = layer_stats.get(key, 0) + len(chunks)
             if origin == "defaults":
@@ -432,6 +494,8 @@ def main():
             processed_log[str(pdf_path)] = f"{pdf_files[pdf_path]}|{refined_fingerprint(pdf_path)}"
 
         except Exception as e:
+            if pdf_path.name.casefold() in passage_sources() or args.adoption_bundle:
+                raise
             tqdm.write(f"  ❌ {pdf_path.name} 处理失败: {e}")
             failed_files.append((pdf_path.name, str(e)))
 
@@ -454,6 +518,8 @@ def main():
             else:
                 print("  ⚠️ 黑图书馆无数据（unit_zh_detail 空），跳过注入")
         except Exception as e:
+            if args.adoption_bundle:
+                raise
             print(f"  ⚠️ 黑图书馆注入失败（跳过，不影响 PDF 索引）: {e}")
 
     if not all_new_chunks:
@@ -489,7 +555,7 @@ def main():
         check_incremental_sources(existing_store.docstore._dict.values())
         # ── 增量去重（H3）：先按 source 删除本次重新处理文件的旧 chunk 再合并，
         #    只删「本次已成功产出新 chunk」的来源，处理失败的文件保留旧数据 ──
-        new_sources = {c.metadata.get("source") for c in all_new_chunks}
+        new_sources = {c.metadata.get('original_source', c.metadata.get('source')) for c in all_new_chunks}
         new_sources.discard(None)
         reusable_vectors = None
         if args.reuse_vectors:

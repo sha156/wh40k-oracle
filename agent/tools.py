@@ -1424,7 +1424,7 @@ def _supports_errors_channel(fn: Any) -> bool:
 
 
 def rag_search(query: str, app_module: Optional[Any] = None, *, supporting_blocks=None,
-               required_sections=()) -> Dict[str, Any]:
+               required_sections=(), scope='general') -> Dict[str, Any]:
     """现有混合检索（兜底）。只读调用 app.py 的 load_resources/build_bm25/hybrid_retrieve，
     不修改 app.py 本身。
 
@@ -1455,6 +1455,8 @@ def rag_search(query: str, app_module: Optional[Any] = None, *, supporting_block
             kwargs["errors"] = retrieval_errors
         if required_sections:
             kwargs["required_sections"] = required_sections
+        if scope != 'general':
+            kwargs['scope'] = scope
         passages = app.hybrid_retrieve(**kwargs)
 
         if not passages and retrieval_errors:
