@@ -1082,8 +1082,9 @@ class AgentLoop:
             if withheld:
                 return recover("检索结果无法确认所问单位的身份")
             scopes = tuple(distinct_notes([*lookup_scopes(), *required]))
-            if pending and not facts:
-                return AgentResult('\n\n'.join(scopes), intent, tool_calls, answer_scopes=scopes, verbatim=True)
+            if pending:
+                verified = qualify_answer('\n\n'.join(facts), [*evidence_qualifiers, *scopes])
+                return AgentResult(verified, intent, tool_calls, sources=sources, answer_scopes=scopes, verbatim=True)
             answer = qualify_answer(answer, [*evidence_qualifiers, *scopes])
             for source in step.get("sources", []):
                 if source not in sources:

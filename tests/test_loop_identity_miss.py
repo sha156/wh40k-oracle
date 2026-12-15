@@ -61,20 +61,31 @@ def test_miss_reaches_planner_and_keeps_earlier_mapping(tool, key):
 
 
 @pytest.mark.parametrize('tool,key', [('entity_resolver', 'name'), ('get_entity', 'name_or_id')])
-def test_unresolved_identity_cannot_authorize_an_invented_answer(tool, key):
+@pytest.mark.parametrize('price_order', ['before', 'after', None])
+def test_unresolved_identity_cannot_authorize_an_invented_answer(tool, key, price_order):
     from agent.context import SessionContext
 
     session = SessionContext()
-    planner = Planner([
-        {'type': 'tool_call', 'tool': tool, 'args': {key: 'Unknown Unit'}},
-        {'type': 'final', 'content': 'Unknown Unit costs 123 points.', 'sources': [{'book': 'Unverified'}]},
-    ])
-    recorder = TraceRecorder({tool: lambda **kwargs: {'found': False, 'confidence': 'none'}})
-    result = AgentLoop(planner, tools=recorder.wrapped_tools()).run('Unknown Unit多少分', session)
-    assert result.tool_calls == [tool] and not result.sources
-    assert 'Unknown Unit' in result.answer and '未解析' in result.answer
-    assert '123' not in session.history[-1]['content']
-    assert '123' not in format_answer('Unknown Unit多少分', result, recorder).model_dump_json()
+    question = 'Unknown Unit 和 Alpha 各多少分' if price_order else 'Unknown Unit多少分'
+    steps = [{'type': 'tool_call', 'tool': tool, 'args': {key: 'Unknown Unit'}}]
+    if price_order:
+        steps.insert(int(price_order == 'after'),
+                     {'type': 'tool_call', 'tool': 'calc_points', 'args': {'unit_list': ['Alpha']}})
+    planner = Planner([*steps, {'type': 'final', 'content': 'Unknown Unit costs 123 points.',
+                                'sources': [{'book': 'Unverified'}]}])
+    recorder = TraceRecorder({
+        tool: lambda **kwargs: {'found': False, 'confidence': 'none'},
+        'calc_points': lambda unit_list: {'found': True, 'units': [{'name_en': 'Alpha', 'points': 90}]},
+    })
+    result = AgentLoop(planner, tools=recorder.wrapped_tools()).run(question, session)
+    assert result.tool_calls == [step['tool'] for step in steps] and not result.sources
+    answer = format_answer(question, result, recorder)
+    visible = '\n'.join(''.join(span.s for span in parts)
+                        for parts in [answer.verdict.lede, *(row.text for row in answer.calc)])
+    for text in (result.answer, session.history[-1]['content'], visible):
+        assert 'Unknown Unit' in text and '未解析' in text and '123' not in text
+        if price_order:
+            assert 'Alpha' in text and '90' in text
 
 
 @pytest.mark.skipif(not tools.DB_PATH.exists(), reason='local MFM required')
