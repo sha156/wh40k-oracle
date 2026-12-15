@@ -509,16 +509,24 @@ def _published_price_note(record, cost=None):
 
 
 def _scope_preview(result, question):
-    if not isinstance(result, dict) or not result.get("official_preview"):
+    if not isinstance(result, dict):
+        return result
+    from db_compile.mirror11 import PREVIEW
+    scoped_body = any(isinstance(s, dict) and s.get("label") == PREVIEW
+                      for s in result.get("body_sources") or [])
+    if not scoped_body and not result.get("official_preview"):
         return result
     if not re.search(r"点数|分数|分值|点值|(?:多少|几|\d+)\s*[分点]|造价|费用|花费|价格|"
                      r"\b(?:points?|pts?|prices?|costs?|mfm|how\s+much)\b", question, re.I):
         return result
     if re.search(r"预览|兵牌|属性|移动|移速|耐伤|坚韧|豁免|领导|士气|目标控制|控点|[预公]告|"
+                 r"技能|能力|武器|装备|关键词|编成|规则|\b(?:abilit(?:y|ies)|weapons?|rules?|keywords?|loadout|composition|equipment)\b|"
                  r"\b(?:preview|datasheet|profile|stats?|move(?:ment)?|leadership|toughness|"
                  r"wounds?|saves?|invuln(?:erable)?|objective control)\b|"
                  r"(?<![a-z])(?:M|T|Sv|W|Ld|OC|InvSv)(?![a-z])", question, re.I):
         return result
+    if scoped_body:
+        return result.get("price_evidence") or {"found": False, "note": "未核实对应的官方点数。"}
     return {key: value for key, value in result.items() if key != "official_preview"}
 
 
@@ -565,6 +573,7 @@ def _evidence_facts(tool_name: str, result: Any, *, question: str = "",
     """Bounded facts for deterministic presentation when synthesis is incomplete."""
     if not isinstance(result, dict):
         return []
+    result = _scope_preview(result, question)
     if tool_name == "list_faction_units":
         return _faction_inventory(result)[0]
     facts: List[str] = []
@@ -627,6 +636,9 @@ def _evidence_facts(tool_name: str, result: Any, *, question: str = "",
                 tier = " / ".join(str(price[key]) for key in ("tier", "models") if price.get(key))
                 facts.append(f"{label} / {tier}：官方点数 {price['cost']}（仅点数证据）"
                              + _published_price_note(record))
+
+    if price := result.get("price_evidence"):
+        schedule(price, price["name_en"])
 
     if tool_name == "calc_points":
         for unit in _evidence_unit_rows(result):
@@ -730,7 +742,7 @@ def _evidence_facts(tool_name: str, result: Any, *, question: str = "",
             if equipment:
                 facts.append(f"{label} / 结构库装备：{equipment}" + _stat_source_note(result.get("body_sources"), {}))
             points = datasheet.get("points_min", datasheet.get("points"))
-            if points is not None and not ambiguous:
+            if points is not None and not ambiguous and not result.get("price_evidence"):
                 facts.append(f"{label}：点数 {points}" + _published_price_note(result, points))
             for model in (datasheet.get("models") or [])[:6]:
                 if not isinstance(model, dict):

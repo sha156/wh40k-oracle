@@ -104,6 +104,7 @@ def _derive_cites(
     # 结构库属性块
     for tool in ('get_datasheet', 'get_entity', 'get_weapon_profile'):
         for evidence in recorder.get_results(tool):
+            evidence = _scope_preview(evidence, question)
             if not isinstance(evidence, dict) or not evidence.get('found'):
                 continue
             fm = getattr(evidence.get('page'), 'fm', None)
@@ -116,6 +117,7 @@ def _derive_cites(
             for (label, url, subject), fields in groups.items():
                 _add(label, term=subject, url=url, section=', '.join(fields))
     for ds_res in recorder.get_results("get_datasheet"):
+        ds_res = _scope_preview(ds_res, question)
         if isinstance(ds_res, dict) and ds_res.get("found") and ds_res.get("datasheet"):
             ds = ds_res["datasheet"]
             unit = str(ds.get("name_en") or "")
@@ -165,7 +167,8 @@ def _derive_cites(
     for evidence in (recorder.get_results("calc_points") + recorder.get_results("get_datasheet")
                      + recorder.get_results("get_entity")):
         if isinstance(evidence, dict):
-            preview = _scope_preview(evidence, question).get("official_preview")
+            evidence = _scope_preview(evidence, question)
+            preview = evidence.get("official_preview")
             if preview:
                 source = preview["source"]
                 _add(source["name"], term=preview["title"], url=source["url"],
@@ -514,7 +517,7 @@ def format_answer(
     quotes = procedure.quotes if procedure else ()
     cites = _derive_cites(agent_result, recorder, tuple((quote.book, quote.page) for quote in quotes),
                           question=question)
-    entity_card = _derive_entity_card(recorder, hot_weapon)
+    entity_card = _derive_entity_card(recorder, hot_weapon, question=question)
     cta = _derive_cta(recorder, agent_result.intent)
     degraded = bool(agent_result.degraded)
     summary = _derive_summary(trace, cites, degraded)
@@ -523,7 +526,7 @@ def format_answer(
     qualifications = distinct_notes([
         *agent_result.answer_scopes,
         *(note for name in recorder.last_result for result in recorder.get_results(name)
-          for note in _evidence_qualifiers(result)),
+          for note in _evidence_qualifiers(_scope_preview(result, question))),
     ])
     prose = qualify_answer(agent_result.chat_answer, qualifications)
     page_cites = {(cite.book, cite.page): str(cite.n) for cite in cites if cite.page is not None}
@@ -626,12 +629,12 @@ def format_answer(
     )
 
 
-def _derive_entity_card(recorder: TraceRecorder, hot_weapon: Optional[str]):
+def _derive_entity_card(recorder: TraceRecorder, hot_weapon: Optional[str], *, question: str = ""):
     """E6 兵牌：优先走 codex.unit_card 完整装配（能力表/装备/受损档与图鉴一致）；
     codex 拿不到（DB 缺/测试注入的假 datasheet）再退回工具结果直映射。"""
     from db_compile.coverage_notes import CoverageError
 
-    ds_res = recorder.get_result("get_datasheet") or {}
+    ds_res = _scope_preview(recorder.get_result("get_datasheet"), question) or {}
     ds = ds_res.get("datasheet") if isinstance(ds_res, dict) else None
     unit_id = str((ds or {}).get("unit_id") or "")
     if unit_id:
@@ -664,6 +667,7 @@ def _evidence_digest(recorder: TraceRecorder, limit: int = 2000, *, question: st
     seen = set()
     for name in recorder.last_result:
         for result in recorder.get_results(name):
+            result = _scope_preview(result, question)
             if not isinstance(result, dict):
                 continue
             ds = result.get("datasheet")

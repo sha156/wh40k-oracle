@@ -350,6 +350,28 @@ def entity_resolver(name: str, resolver: Optional[EntityResolver] = None) -> Dic
     return out
 
 
+def _attach_preview_prices(out, db_path, uid, name_en, name_zh):
+    """Keep the ledger projection independent of the preview card and its wiki text."""
+    from db_compile.mirror11 import PREVIEW
+    from web_api.official_points import _canonical_identity_matches, exact_unit
+
+    if not any(row.get('label') == PREVIEW for row in out['body_sources']):
+        return
+    if db_path is None or not Path(db_path).exists():
+        return
+    price = exact_unit(db_path, name_en)
+    if not price or not _canonical_identity_matches(db_path, uid, price):
+        return
+    sources = list(price['price_sources'])
+    for row in out['body_sources']:
+        if row['field'] == 'name_zh':
+            sources.append(dict(url=row['url'], sha256=row['sha256'], captured_at=row['captured_at'],
+                                scope='localized_price_heading', title=name_zh))
+    out['official_sources'] = sources
+    out['price_evidence'] = {**with_ledger_points_sources(price), 'found': True, 'name_zh': name_zh,
+                             'official_sources': sources, 'price_sources': sources}
+
+
 def _entity_page_result(page: WikiPage, resolved_via: Any,
                         db_path: Optional[Path] = None) -> Dict[str, Any]:
     out = {"found": True, "page": page, "resolved_via": resolved_via}
@@ -359,6 +381,8 @@ def _entity_page_result(page: WikiPage, resolved_via: Any,
                   for source in page.fm.sources]
         out['body_sources'] = fields
         out['source_note'] = source_note(fields)
+        if page.fm.type == 'unit':
+            _attach_preview_prices(out, db_path, page.fm.id, page.fm.name_en, page.fm.name_zh)
         return out
     if (page.fm.version or {}).get("source") == "official-db":
         # A merged card can cite a patch that only changes one keyword. Its
@@ -599,7 +623,8 @@ def get_entity(
     resolved = resolved or entity_resolver(name_or_id, resolver=resolver)
     confidence = resolved["confidence"]
     canonical_id = resolved["canonical_id"] if confidence == "exact" else None
-    if not canonical_id and confidence != 'ambiguous':
+    suggestions_only = resolved.get('suggestions') and not resolved.get('candidates') and not reviewed_ambiguity
+    if not canonical_id and (confidence != 'ambiguous' or suggestions_only):
         enhancements = [p for p in matching_enhancements(name_or_id, index, wiki_root) if accept(p)]
         if len(enhancements) > 1:
             return {'found': False, 'page': None, 'ambiguous': True,
@@ -1312,6 +1337,7 @@ def get_datasheet(
             "MFM 溯源只证明点数同步。兵牌属性和技能来自既有结构库，"
             "尚未逐字段复核全部最新补丁，不能据此认证全部现行规则。")
         out["model_note"] = "问当前规则效果时请同时检索最新 Faction Pack。"
+    _attach_preview_prices(out, db_path, ds.unit_id, ds.name_en, ds.name_zh)
     # 叠加黑图书馆中文原生 datasheet（属性/能力/武器）——英文仍是权威真值，
     # 中文层供作答时用母语呈现能力/武器描述。表不存在或无此单位时静默跳过。
     # ⚠️ 这两段**必须分开 try**（审查 R1-M4）：原先一个裸 `except Exception: pass` 同时罩住

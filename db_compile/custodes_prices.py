@@ -27,6 +27,45 @@ HEADINGS = {
     "寻巫修女小队": "WITCHSEEKER SQUAD",
 }
 
+# Reviewed identities and heading capture in the December mirror packet. The
+# separate, earlier bilingual capture above remains the price-only authority.
+STAGED_IDS = {
+    "CUSTODIAN GUARD SODALITY": "000004251",
+    "PROSECUTOR SQUAD": "000004252",
+    "VENATARI WITH VERUTUM LANCES": "000004253",
+    "AQUILON TERMINATORS WITH SOLARITE POWER GAUNTLETS": "000004254",
+    "SENTINEL GUARD SODALITY": "000004255",
+    "WITCHSEEKER SQUAD": "000004256",
+    "GYRFALCON JETBIKE SODALITY": "000004257",
+    "VIGILATOR SQUAD": "000004258",
+    "AQUILON TERMINATORS WITH SOLARITE POWER TALONS": "000004259",
+    "CALADIUS ANNIHILATOR GRAV‑TANK": "000004261",
+    "VENATARI WITH KINETIC DESTROYERS": "000004262",
+}
+
+
+def _compatible_identity(conn, title, english):
+    from db_compile.mfm import MFM_CARD_HEADINGS
+    from db_compile.mirror11 import MFM, field_sources
+
+    uid = STAGED_IDS[english]
+    heading = english.casefold()
+    hits = []
+    for cid, faction, name, zh in conn.execute("SELECT id, faction_id, name_en, name_zh FROM units"):
+        key = (name or "").casefold()
+        if (cid == uid or (zh and _normalise(_deleted_name(zh) or zh) == title)
+                or (faction == "AC" and key == heading.replace("‑", "-"))
+                or (faction == "AC" and key == heading)):
+            hits.append((cid, faction, MFM_CARD_HEADINGS.get((faction, cid, key), key), zh))
+    if not hits:
+        return True  # Pre-staging ledger, with no local identity to collide.
+    if hits != [(uid, "AC", heading, title)]:
+        return False
+    evidence = [(s["label"], s["url"], s["sha256"], s["captured_at"])
+                for s in field_sources(conn, uid) if s["field"] == "name_zh"]
+    return evidence == [(MFM, ZH_URL, "ed09394ae3a3fe91aae80def160a31f539b1f4816170cb99f711dd9ec8b2e0bb",
+                         "2026-12-15T06:14:40.065682+00:00")]
+
 
 def schedule_digest(rows):
     projection = [[row[key] for key in ("unit_name", "section", "tier", "models", "cost")] for row in rows]
@@ -46,7 +85,10 @@ def localized_rows(conn, ledger, title):
                 {(LEDGER_CAPTURE, "2026-12-10T12:33:09.989021+00:00")},
                 {(EN_CAPTURE, "2026-12-13T14:06:37.925097+00:00")})):
         return []
-    for table, field in (("units", "name_zh"), ("aliases", "alias"), ("source_archived_units", "name_zh")):
+    columns = {column[1] for column in conn.execute("PRAGMA table_info(units)")}
+    if not {"id", "faction_id", "name_en", "name_zh"} <= columns or not _compatible_identity(conn, title, english):
+        return []
+    for table, field in (("aliases", "alias"), ("source_archived_units", "name_zh")):
         if field not in {column[1] for column in conn.execute(f"PRAGMA table_info({table})")}:
             return []
         for value, in conn.execute(f"SELECT {field} FROM {table} WHERE {field} IS NOT NULL"):

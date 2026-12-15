@@ -1,6 +1,7 @@
 """Offline bilingual checks against two captured v1.7 pages and a copied ledger."""
 from contextlib import closing
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -14,11 +15,12 @@ from agent.context import SessionContext
 from agent.llm_client import _render_loop_message
 from agent.loop import AgentLoop, AgentResult, _evidence_facts
 from db_compile import custodes_prices as prices
+from db_compile import mirror11
 from db_compile.entity_resolver import EntityResolver
 from db_compile.mfm import _resolve_rsc_placeholders
 from db_compile.mfm_source import _Tree, parse_source_page
 from tests.test_agent_loop import ScriptedLLM
-from web_api.formatter import _derive_cites, format_answer
+from web_api.formatter import _derive_cites, _evidence_digest, format_answer
 from web_api.official_points import browse, exact_unit, PriceSelectorError
 from web_api.trace import TraceRecorder
 
@@ -90,13 +92,34 @@ def database(tmp_path_factory):
     return path
 
 
+@pytest.fixture(scope="module")
+def staged_wiki():
+    path = os.environ.get("CUSTODES_STAGED_WIKI")
+    return Path(path) if path else None
+
+
 @pytest.mark.parametrize("title", prices.HEADINGS)
-def test_localized_heading_is_only_a_price_identity(database, tmp_path, schedules, title):
+def test_localized_heading_matches_reviewed_identity(database, tmp_path, schedules, title, staged_wiki):
     resolver = EntityResolver(db_path=database, terms_path=tmp_path / "terms.json")
     expected = schedules[title]
     english = prices.HEADINGS[title]
     reference = exact_unit(database, english)
     assert browse(database, title)["rows"] == reference["official_prices"]
+    assert exact_unit(database, title)["official_prices"] == reference["official_prices"]
+    for prefix in ("@literal:", "@mfm:adeptus-custodes:"):
+        with pytest.raises(PriceSelectorError):
+            exact_unit(database, prefix + quote(title, safe=""))
+    if staged_wiki:
+        card = tools.get_datasheet(title, db_path=database, resolver=resolver)
+        page = tools.get_entity(title, wiki_root=staged_wiki, resolver=resolver)["page"]
+        row, = tools.calc_points([title], db_path=database, resolver=resolver)["units"]
+        assert row["unit_id"] == card["datasheet"]["unit_id"] == page.fm.id
+        assert card["datasheet"]["name_zh"] == page.fm.name_zh == title
+        assert row["points"] == reference["points"]
+        for payload in (card, row):
+            assert [(tier["tier"], tier["models"], tier["cost"]) for tier in payload["points_sources"][0]["tiers"]] == [
+                item[1:] for item in expected]
+        return
     for name, lookup in (
         ("get_entity", lambda: tools.get_entity(title, wiki_root=tmp_path, resolver=resolver)),
         ("get_datasheet", lambda: tools.get_datasheet(title, db_path=database, resolver=resolver)),
@@ -120,9 +143,6 @@ def test_localized_heading_is_only_a_price_identity(database, tmp_path, schedule
         cites = _derive_cites(AgentResult(answer="", intent="查", tool_calls=[name]), trace, question=f"{title}多少分？")
         assert {cite.url for cite in cites} == {prices.EN_URL, prices.ZH_URL}
         assert any(cite.term == title and cite.section == "中文点数表名称" for cite in cites)
-    for prefix in ("@literal:", "@mfm:adeptus-custodes:"):
-        with pytest.raises(PriceSelectorError):
-            exact_unit(database, prefix + quote(title, safe=""))
 
 
 @pytest.mark.parametrize("tool", ["get_entity", "get_datasheet"])
@@ -130,25 +150,43 @@ def test_localized_heading_is_only_a_price_identity(database, tmp_path, schedule
     ("禁军卫士兄弟会现在多少点？", False),
     ("禁军卫士兄弟会的分值是多少？", False),
     ("禁军卫士兄弟会点数和移动力是多少？", True),
+    ("Custodian Guard Sodality points?", False),
+    ("Custodian Guard Sodality cost and abilities?", True),
 ])
-def test_localized_guard_preview_scope_through_chat(database, tmp_path, tool, question, preview):
-    title = "禁军卫士兄弟会"
+def test_localized_guard_preview_scope_through_chat(database, tmp_path, tool, question, preview, staged_wiki):
+    title = "Custodian Guard Sodality" if question.isascii() else "禁军卫士兄弟会"
     resolver = EntityResolver(db_path=database, terms_path=tmp_path / "terms.json")
     lookups = {
-        "get_entity": lambda name_or_id: tools.get_entity(name_or_id, wiki_root=tmp_path, resolver=resolver),
+        "get_entity": lambda name_or_id: tools.get_entity(name_or_id, wiki_root=staged_wiki or tmp_path, resolver=resolver),
         "get_datasheet": lambda name_or_id: tools.get_datasheet(name_or_id, db_path=database, resolver=resolver),
     }
     trace = TraceRecorder({tool: lookups[tool]})
     llm = ScriptedLLM("查", [{"type": "tool_call", "tool": tool, "args": {"name_or_id": title}},
                             {"type": "final", "content": []}])
     result = AgentLoop(llm=llm, tools=trace.wrapped_tools()).run(question, session=SessionContext())
-    source = trace.get_result(tool)["official_preview"]["source"]
     message, = [item for item in llm.next_step_calls[-1] if item["role"] == "tool"]
+    if staged_wiki:
+        raw = trace.get_result(tool)
+        url = next(s["url"] for s in raw["body_sources"] if s["label"] == mirror11.PREVIEW)
+        assert result.degraded and "230" in result.answer and "260" in result.answer
+        for text in (_render_loop_message(message)["content"], result.answer, _evidence_digest(trace, question=question)):
+            assert ("官方预览" in text) == preview
+        assert any(source.get("url") == url for source in result.sources) == preview
+        for response in (result, AgentResult(answer="sample", intent="lookup")):
+            answer = format_answer(question, response, trace)
+            assert ("官方预览" in answer.model_dump_json()) == preview
+            assert any(cite.url == url for cite in answer.cites) == preview
+            assert any(cite.url == prices.EN_URL for cite in answer.cites)
+            if not preview:
+                assert answer.entity_card is None and "Guardian Spear" not in answer.model_dump_json()
+        return
+    source = trace.get_result(tool)["official_preview"]["source"]
     assert ("official_preview" in _render_loop_message(message)["content"]) == preview
     assert result.degraded and "官方点数" in result.answer
     assert ("官方预览" in result.answer) == (source in result.sources) == preview
     answer = format_answer(question, result, trace)
-    assert {cite.url for cite in answer.cites} == {prices.EN_URL, prices.ZH_URL} | ({source["url"]} if preview else set())
+    urls = {prices.EN_URL} if question.isascii() else {prices.EN_URL, prices.ZH_URL}
+    assert {cite.url for cite in answer.cites} == urls | ({source["url"]} if preview else set())
     assert ("官方预览" in answer.model_dump_json()) == preview
 
 
@@ -174,3 +212,60 @@ def test_drift_and_identity_collisions_cannot_acquire_prices(database, tmp_path,
     with pytest.raises(PriceSelectorError):
         exact_unit(copy, "禁军卫士兄弟会")
     assert not browse(copy, "禁军卫士兄弟会")["rows"]
+
+
+def test_staged_identity_rejects_unverified_matches(database, staged_wiki):
+    if not staged_wiki:
+        return
+    with closing(sqlite3.connect(database)) as conn:
+        conn.row_factory = sqlite3.Row
+        ledger = list(conn.execute("SELECT * FROM official_mfm_points ORDER BY faction_slug,ordinal"))
+        for mutation in (
+            "UPDATE units SET name_en='Guard' WHERE id='000004251'",
+            "UPDATE units SET faction_id='ORK' WHERE id='000004251'",
+            "UPDATE units SET name_zh='禁军卫士·兄弟会' WHERE id='000004251'",
+            "UPDATE units SET id='other' WHERE id='000004251'",
+            "UPDATE units SET name_en='Custodian Guard Sodality' WHERE id='000004252'",
+            "DELETE FROM card_field_sources WHERE field='name_zh'",
+            "UPDATE card_field_sources SET sha256='changed' WHERE field='name_zh'",
+            "UPDATE card_field_sources SET label='other' WHERE field='name_zh'",
+        ):
+            assert conn.execute(mutation).rowcount
+            assert not prices.localized_rows(conn, ledger, '禁军卫士兄弟会'), mutation
+            conn.rollback()
+
+
+def test_staged_wiki_lookup_and_wire_budget(database, staged_wiki):
+    if not staged_wiki:
+        return
+    from wiki_engine.models import WikiPage
+
+    resolver = EntityResolver(db_path=database)
+    paths = (staged_wiki.parent / 'wiki-scoped.txt').read_text(encoding='utf8').splitlines()
+    assert len(paths) == 40
+    for path in paths:
+        page = WikiPage.from_markdown((staged_wiki / path).read_text(encoding='utf8'))
+        query = page.fm.name_zh if page.fm.type == 'enhancement' else page.fm.name_en
+        result = tools.get_entity(query, staged_wiki, resolver)
+        assert result['page'].fm.id == page.fm.id
+        message = _render_loop_message(dict(role='tool', name='get_entity', content=result))
+        wire = message['content'].split('\n', 1)[1]
+        assert len(wire) <= 4000
+        assert json.loads(wire)['page'] == page.body
+        assert all(s['book'] in wire for s in page.fm.sources)
+        assert result['page'].fm.sources == page.fm.sources
+
+
+def test_staged_simulation_discloses_both_sides(database, staged_wiki):
+    if not staged_wiki:
+        return
+    from web_api.simulate import run_simulation
+
+    success = run_simulation(database, '000004252', '000004251', {'n': 1})
+    assert success.ok and success.report
+    assert 'attacker: 000004252' in success.warning and mirror11.MIRROR in success.warning
+    assert 'defender: 000004251' in success.warning and mirror11.PREVIEW in success.warning
+    failure = run_simulation(database, '000004241', '000004252', {'n': 1})
+    assert failure.reason == 'loadout_required'
+    assert 'attacker: 000004241' in failure.note and 'defender: 000004252' in failure.note
+    assert failure.note.count(mirror11.MIRROR) == 2 and failure.note.count(mirror11.MFM) == 2
