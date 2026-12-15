@@ -186,6 +186,15 @@ def test_localized_heading_matches_reviewed_identity(database, tmp_path, schedul
     ("What does Custodian Guard Sodality cost? Do I pay 230 or 260 points?", False),
     ("Isn’t Custodian Guard Sodality 230 points?", False),
     ("What's Custodian Guard Sodality's cost?", False),
+    ("How many points would I save by taking three Custodian Guard Sodality units instead of four?", False),
+    ("Can I save points by fielding fewer Custodian Guard Sodality units?", False),
+    ("What is the points cost of Custodian Guard Sodality and its armour save?", True),
+    ("Custodian Guard Sodality points and save?", True),
+    ("Custodian Guard Sodality points and how far can its Guardian Spear shoot?", True),
+    ("Custodian Guard Sodality points and how many shots does a Guardian Spear get?", True),
+    ("Custodian Guard Sodality points and Guardian Spear?", True),
+    ("禁军卫士兄弟会多少点，守护长矛能打多远？", True),
+    ("禁军卫士兄弟会多少点，能射几发？", True),
     ("How many points does Custodian Guard Sodality cost, and what does Impenetrable Defence do?", True),
     ("Custodian Guard Sodality points and Guardian Spear range?", True),
     ("Custodian Guard Sodality points and Guardian Spear strength?", True),
@@ -233,8 +242,9 @@ def test_localized_guard_preview_scope_through_chat(database, tmp_path, tool, qu
                 assert answer.entity_card is None and "Guardian Spear" not in answer.model_dump_json()
         return
     source = trace.get_result(tool)["official_preview"]["source"]
-    if "Deep Strike" in question:
+    if "Deep Strike" in question or question.endswith("and Guardian Spear?"):
         assert "Deep Strike" not in str(trace.get_result(tool)["official_preview"])
+        assert "Guardian Spear" not in str(trace.get_result(tool)["official_preview"])
         preview = False
     assert ("official_preview" in _render_loop_message(message)["content"]) == preview
     assert result.degraded and "官方点数" in result.answer

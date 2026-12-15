@@ -509,12 +509,17 @@ def _published_price_note(record, cost=None):
 
 
 def _requests_preview_detail(result, question):
+    question = " ".join(question.split())
     if re.search(r"预览|兵牌|属性|移动|移速|耐伤|坚韧|豁免|领导|士气|目标控制|控点|[预公]告|"
                  r"技能|能力|武器|装备|关键词|编成|规则|射程|力量|伤害|穿甲|命中|攻击次数|效果|如何生效|"
+                 r"多远|几发|多少发|射击|近战|打几次|打几下|"
                  r"\b(?:abilit(?:y|ies)|weapons?|rules?|keywords?|loadout|composition|equipment|strength|damage|attacks?)\b|"
+                 r"\b(?:how far|shoot(?:s|ing)?|shots?|melee|ranged)\b|"
                  r"\bwhat\s+does\s+(?:(?!(?:costs?|points?|and|or)\b)[\w’'-]+\s+)+do\b|"
                  r"\b(?:preview|datasheet|profile|stats?|move(?:ment)?|leadership|toughness|"
-                 r"wounds?|saves?|invuln(?:erable)?|objective control)\b|"
+                 r"wounds?|invuln(?:erable)?|objective control)\b|"
+                 r"(?:\b(?:armou?r|saving|defensive|its|their|the|an?|and|what|which)|['’]s|[,/&+]|\d\+)\s+saves?\b|"
+                 r"\bsaves?\s+(?:characteristic|value|rolls?|of\s+\d|vs\b|against\b)|"
                  r"(?<![a-z'’])(?:M|T|Sv|W|Ld|OC|InvSv|BS|WS|AP|S)(?![a-z])", question, re.I):
         return True
     without_price_range = re.sub(r"\b(?:price|pricing|cost|points?)\s+ranges?\b|\brange\s+of\s+(?:prices|costs|points)\b",
@@ -523,9 +528,15 @@ def _requests_preview_detail(result, question):
         return True
     titles = [entry.get(key) for entry in result.get("ability_index") or [] if isinstance(entry, dict)
               for key in ("name_en", "name_zh")]
+    sheet = result.get("datasheet") or {}
+    titles.extend(entry.get(key) for entry in sheet.get("weapons") or [] if isinstance(entry, dict)
+                  for key in ("name", "name_zh"))
     body = getattr(result.get("page"), "body", "")
     if body:
         titles.extend(re.findall(r"^- \*\*([^*\n]+)\*\*(?=[：:]|[ \t]*$)", body, re.M))
+        for section in re.split(r"^## ", body, flags=re.M):
+            if section.startswith(("射击武器\n", "近战武器\n")):
+                titles.extend(re.findall(r"^\| ([^|\n]+?) \| ", section, re.M))
     return any(isinstance(title, str) and title.strip()
                and re.search(r"(?<![a-z])" + re.escape(title.strip()) + r"(?![a-z])", question, re.I)
                for title in titles)
