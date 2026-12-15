@@ -115,7 +115,7 @@ def test_captured_judge_request_has_validated_claims_without_refs_or_outer_annot
     assert parsed == doc and actual_bytes == raw
     assert qa_bench._gold_provenance(parsed, source, actual_bytes)["sha256"] == hashlib.sha256(raw).hexdigest()
     selected = next(r for r in qa_bench.load_questions(gold_path=path) if r["id"] == qid)
-    answer = "Offline literal answer evidence."
+    answer = "Historical profile 2026-06-13. Complete Codex unverified as of 2026-09-30."
     client, calls = client_with([coverage_reply(row["coverage_contract"], answer)])
     check = qa_bench.check_source_coverage("offline", client, selected, answer)
     assert check["status"] == "qualified" and len(calls) == 1

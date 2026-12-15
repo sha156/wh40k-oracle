@@ -326,6 +326,10 @@ def _dedup_sources(passages, prior_sources=()):
     out = list(prior_sources)
     seen = {(s["book"], s.get("page", "?")) for s in out if s.get("book")}
     for p in passages:
+        if not p.get("book") and (p.get("name") or p.get("url")):
+            if p not in out:
+                out.append(dict(p))
+            continue
         key = (p.get("book", "未知"), p.get("page", "?"))
         if key not in seen:
             seen.add(key)
@@ -508,19 +512,20 @@ _GOLD_JUDGE_SYSTEM = """你是战锤40K规则问答系统的答案质检员。�
 提取的【标准答案】、以及系统【回答】。以标准答案为准判定系统回答：
 ✅ = 系统回答覆盖了标准答案的关键事实/要点，且直接回答了问题；
 ⚠️ = 部分正确（问了多个要点只答对一部分 / 主旨对但漏项 / 有小误但方向对）；
-❌ = 与标准答案矛盾（事实或规则错误）、答非所问、或声明「未找到/档案缺失」。
+❌ = 与标准答案矛盾（事实或规则错误）、答非所问、或在标准答案要求给出事实时只声明「未找到/档案缺失」。
 
 判分铁律（务必遵守，避免冤判）：
 1. 只看事实是否与标准答案一致，**不要求措辞、单位符号、来源格式一致**（M=10" 与「10寸」等价）。
 2. **回答比标准答案更详细、多给了没问到的信息，一律不扣分**——只要被问的要点答对就是 ✅。
 3. 遗漏被问到的要点时判 ⚠️（漏项），**不要因为漏项就判 ❌**。
-4. 只有当回答与标准答案的关键事实**矛盾**、或完全答非所问、或声明档案缺失，才判 ❌。
+4. 标准答案明确允许查不到或保守回答时，按该题条件判定；如实报告未匹配且满足全部条件应判 ✅。
+5. 只核对所问对象。其他单位的相同数值不能补齐目标单位的漏项；虚构数据、冒认近似名称仍判 ❌。
 
 示例：
 - 标准答案「T=8。光学折射：可将那次攻击的D变为0」，回答「鬼覆战斗服T为8；光学折射能在对手造伤后把该次攻击伤害D变为0」→ ✅（要点齐全，多出的细节不扣分）。
 - 标准答案含 A、B 两个要点，回答只答对 A、没提 B → ⚠️（漏项，不判 ❌）。
 - 标准答案「W=16」，回答「W为12」→ ❌（与标准答案矛盾）。
-- 回答「档案缺失，建议查阅规则书」→ ❌。
+- 标准答案要求给出数值，回答只有「档案缺失，建议查阅规则书」→ ❌。
 
 输出格式：第一行只写 ✅ 或 ⚠️ 或 ❌，第二行一句话理由。"""
 
@@ -649,6 +654,7 @@ def decide_mechanical(gold_fields, required, extracted):
     list 下标越界视为该记录缺该字段。全标量情况保持原行为。
 
     - 任一被问字段答了值但无一与标准一致 → ❌
+    - 不同模型有的给出属性、有的缺失时，交回语义判分确认所问对象 → None
     - 被问字段全部命中且存在同时满足的记录 → ✅
     - 各字段独立命中但无任何记录同时满足 → ⚠️（跨字段拼凑，存疑不给 ✅）
     - 部分命中、其余漏答（无矛盾）→ ⚠️
@@ -684,6 +690,9 @@ def decide_mechanical(gold_fields, required, extracted):
             if not any(all(_hit_at(f, i) for f in required) for i in range(n_rec)):
                 return "⚠️", ("各被问字段虽各自出现过标准值，但没有任何一条武器/"
                               "子单位记录同时满足全部字段（疑似跨字段拼凑，存疑不判对）")
+            if any(f in {"M", "T", "W", "SV", "INV", "LD", "OC"} and None in per_field[f][1]
+                   for f in list_fields):
+                return None  # An unlabeled character profile cannot certify the squad.
         return "✅", f"被问字段全部正确：{'/'.join(matched)}"
     if matched and missing:
         return "⚠️", f"正确：{'/'.join(matched)}；漏答：{'/'.join(missing)}"

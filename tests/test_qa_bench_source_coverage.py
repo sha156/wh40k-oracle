@@ -305,7 +305,14 @@ def test_complete_115_row_cli_runs_without_exclusion_or_coverage_auto_award(tmp_
     monkeypatch.setenv("SUB2API_API_KEY", "offline-sentinel")
     monkeypatch.setattr(qa_bench, "make_client", lambda *a: client)
     monkeypatch.setattr(qa_bench, "init_resources", lambda: (None,) * 5)
-    monkeypatch.setattr(qa_bench, "answer_agent", lambda *a: (rows[a[-1]]["gold"] or "Intrinsic fixture", [], {}))
+    def answer_agent(*args):
+        row = rows[args[-1]]
+        answer = row["gold"] or "Intrinsic fixture"
+        if row.get("coverage_contract", {}).get("kind") == "historical_body":
+            answer += " Historical expectations 2026-09-16. Complete Codex unverified as of 2026-09-30."
+        return answer, [], {}
+
+    monkeypatch.setattr(qa_bench, "answer_agent", answer_agent)
     # Exercise the real mechanical decision function with a fake extraction API.
     # #11 is deliberately wrong while its coverage API reports all qualifiers met.
     def extract(model, client, question, answer, required):

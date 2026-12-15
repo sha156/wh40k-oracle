@@ -470,6 +470,17 @@ class EntityResolver:
             if qualified is not None:
                 return qualified
 
+            # A bilingual label can confirm an exact alias, never rescue a
+            # miss or select a faction from a shared English name.
+            label = _FACTION_QUALIFIED.fullmatch(name)
+            if label:
+                english = label.group('faction').strip().upper()
+                if english in self._en_buckets:
+                    chinese_id = self._zh_to_id.get(label.group('base').strip())
+                    if chinese_id in self._en_buckets[english]:
+                        return self._resolve_en_key(english, 'exact')
+                    return ResolveResult(None, None, 'none')
+
             if name not in self._unit_aliases:
                 break
             if name in seen:
@@ -496,6 +507,11 @@ class EntityResolver:
         # 中英文分开模糊匹配：en_to_id 的 key 恒为大写，name 需同样大写化才能比对
         zh_hits = difflib.get_close_matches(
             name, self._zh_to_id.keys(), n=3, cutoff=FUZZY_CUTOFF)
+        # Equally close character names can crowd the squad out of the top
+        # three. Keep the literal expansion as a candidate, never an exact hit.
+        squad = name + '小队'
+        if name and squad in self._zh_to_id and squad not in zh_hits:
+            zh_hits.insert(0, squad)
         en_hits = difflib.get_close_matches(
             name.upper(), self._en_to_id.keys(), n=3, cutoff=FUZZY_CUTOFF)
         near = ([(h, _edit_distance(h, name), _is_abbreviation(name, h))
