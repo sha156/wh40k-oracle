@@ -91,17 +91,21 @@ def resolver(tmp_path_factory):
     return EntityResolver(terms_path=terms, app_path=ROOT / 'app.py')
 
 
-@pytest.mark.parametrize('name,number', [
-    ('地狱轰击者', 14), ('剑卫老兵', 15), ('侵略者', 16), ('吞噬兽', 74),
-    ('死亡翼骑士', 77), ('内环同伴', 80), ('兽人小子（Boyz）', 41),
-])
-def test_reviewed_spellings_reach_the_exact_card(resolver, name, number):
-    result = resolver.resolve(name)
-    assert (result.confidence, result.canonical_id) == ('exact', ROWS[number]['canonical_id'])
+def test_bilingual_label_confirms_an_existing_exact_name(resolver):
+    result = resolver.resolve('兽人小子（Boyz）')
+    assert (result.confidence, result.canonical_id) == ('exact', ROWS[41]['canonical_id'])
+
+
+@pytest.mark.parametrize('name', ['地狱轰击者', '剑卫老兵', '侵略者', '兰德袭击者', '吞噬兽', '死亡翼骑士', '内环同伴'])
+def test_benchmark_spellings_without_alias_evidence_are_never_exact(resolver, name):
+    # These spellings come from benchmark questions. Without a reviewed alias
+    # (official zh, Black Library or a sourced community name) they must not be
+    # promoted to an exact card; that would teach the resolver to the test.
+    assert resolver.resolve(name).confidence != 'exact'
 
 
 def test_preserve_homonyms_and_reject_mismatched_bilingual_labels(resolver):
-    for name in ('Noise Marines', '兰德袭击者'):
+    for name in ('Noise Marines',):
         assert resolver.resolve(name).confidence == 'ambiguous'
     for name in ('兽人小子（Haruspex）', 'Flamestorm Drake', '假名（Boyz）', '狼卫终结者', '噪音战士'):
         assert resolver.resolve(name).canonical_id is None

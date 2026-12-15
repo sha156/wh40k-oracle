@@ -81,18 +81,6 @@ _FACTION_UNIT_ALIASES = {
     ("AoI", "战斗修女小队"): "SISTERS OF BATTLE SQUAD",
 }
 
-# Alternate labels can name more than one card. Resolve against the entire
-# English bucket instead of adding a single canonical ID to the aliases table.
-_UNIT_SPELLINGS = {
-    "地狱轰击者": "Hellblaster Squad",
-    "剑卫老兵": "Bladeguard Veteran Squad",
-    "侵略者": "Aggressor Squad",
-    "兰德袭击者": "Land Raider",
-    "吞噬兽": "Haruspex",
-    "死亡翼骑士": "Deathwing Knights",
-    "内环同伴": "Inner Circle Companions",
-}
-
 
 @dataclass(frozen=True)
 class ResolveResult:
@@ -508,10 +496,6 @@ class EntityResolver:
 
         if _sep_normalized(name) in self._retired_alias_norms:
             return ResolveResult(None, None, "none")
-
-        spelling = _UNIT_SPELLINGS.get(name)
-        if spelling and spelling.upper() in self._en_buckets:
-            return self._resolve_en_key(spelling.upper(), "exact")
 
         # Enumerate all whole-word abbreviation candidates before difflib's
         # top-three window can hide Ministorum Priest behind Wolf/Iron Priest.
