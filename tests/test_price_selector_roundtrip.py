@@ -44,15 +44,17 @@ def db(tmp_path):
             (source("Kaius"), "ID grammar collision", 888, True),
         ]:
             conn.execute("INSERT INTO datasheets(id,name,faction_id) VALUES(?,?,'SM')", (uid, name))
-            conn.execute("INSERT INTO units(id,name_en,faction_id,points_json) VALUES(?,?,'SM',?)", (
-                uid, name, json.dumps({"points": cost, "items": [{"desc": "1 model", "cost": cost}],
-                                      "mfm": {"current": current}})))
+            conn.execute("INSERT INTO units(id,name_en,faction_id,keywords_json,points_json) VALUES(?,?,'SM',?,?)", (
+                uid, name, json.dumps({"faction_keywords": ["Adeptus Astartes"]}),
+                json.dumps({"points": cost, "items": [{"desc": "1 model", "cost": cost}],
+                            "mfm": {"current": current}})))
 
         def row(name, cost, models="1 model", tier="YOUR UNIT COSTS"):
             return {"kind": "unit", "section": "ULTRAMARINES" if name == "Marneus Calgar" else "UNITS", "unit": name,
                     "tier": tier, "models": models, "cost": cost}
 
-        sm = [row("Shared Hero", 120), row("Shared Hero", 220, "2 models"),
+        sm = [row("Current Squad", 90), row("Canonical (Prototype)", 130),
+              row("Shared Hero", 120), row("Shared Hero", 220, "2 models"),
               row("Kaius", 100), row("Kaius", 150, tier="YOUR 2ND UNIT COSTS"),
               row("Kaius", 10, "+ 1 Weapon", "YOUR WARGEAR COSTS"),
               row("Marneus Calgar", 180, "3 models"), row("Marneus Calgar", 300, "3 models", "YOUR 2ND UNIT COSTS")]

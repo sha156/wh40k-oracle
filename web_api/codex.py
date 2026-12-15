@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from db_compile.calc_points import _min_points as _canonical_min_points
+from db_compile.current_prices import CurrentPrices
 from db_compile.lifecycle import Lifecycle
 from web_api.contract import EntityCard
 from web_api.entity_card import build_entity_card
@@ -105,6 +106,7 @@ def list_units(db_path, faction_id: str,
     try:
         current = _current_unit_ids(conn)
         policy = Lifecycle(conn)
+        prices = CurrentPrices(conn)
         rows = conn.execute(
             "SELECT id, name_en, name_zh, points_json FROM units "
             "WHERE faction_id = ? ORDER BY name_en",
@@ -115,7 +117,7 @@ def list_units(db_path, faction_id: str,
             legacy = uid not in current
             if legacy and not include_legacy:
                 continue
-            pmin = _min_points(pj)
+            pmin = _min_points(prices.points_json(uid, pj))
             decision = policy.archived(faction_id, "unit", uid)
             item = {
                 "id": uid, "nameEn": en, "nameZh": zh,

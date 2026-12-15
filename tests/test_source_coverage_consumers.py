@@ -39,6 +39,7 @@ def declaration(status="current_full_verified", retained=True):
               "sources": [source("c", "web", "2026-09-30")]}
     identity = {"unit_id": UID, "name_en": "Chaos Lord", "faction_id": "CSM",
                 "faction_slug": "chaos-space-marines", "faction_keywords": ["Chaos"]}
+    points["sources"][0]["url"] = "https://example.invalid/en/" + identity["faction_slug"]
     if status == "source_only_price":
         identity.update(unit_id=None, name_en="Source Hero")
         body["sources"] = copy.deepcopy(points["sources"])

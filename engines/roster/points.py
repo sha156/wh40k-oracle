@@ -203,6 +203,8 @@ def recompute(db_path, roster: Roster) -> Roster:
         identities = {uid: row for uid, row in identities.items()
                       if policy.current(row[1], "unit", uid)}
         chapter = _roster_price_slug(conn, roster, identities, has_keywords) if roster.faction_id == "SM" else None
+        from db_compile.current_prices import CurrentPrices
+        prices = CurrentPrices(conn)
         chapter_rows = {}
         renamed = {}
         receipts = {}
@@ -211,7 +213,7 @@ def recompute(db_path, roster: Roster) -> Roster:
             if not name_row or not isinstance(name_row[0], str):
                 new_units.append(replace(u, points=None))
                 continue
-            pj = name_row[2]
+            pj = prices.points_json(u.canonical_id, name_row[2])
             identity = (name_row[0].casefold(), name_row[1])
             counts[identity] += 1
             try:

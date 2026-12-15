@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from db_compile.mfm_sync import verified_enhancement_costs
+from db_compile.lifecycle import REMOVED_11E_NOTE
 from wiki_engine._io import (atomic_write_text, load_gen_hashes,
                              save_gen_hashes, text_sha256)
 from wiki_engine.crosslinks import canonicalize_known_terms, escape_table_pipes
@@ -166,7 +167,7 @@ def render_stratagem(row: sqlite3.Row, faction_zh: str,
               "此处原样保留，未做拆分。", "", md or "（源文本未提供）", ""]
 
     if removed:
-        L[:0] = ["> 历史资料 · 此战略已从第 11 版的该分队中移除。", ""]
+        L[:0] = [f"> {REMOVED_11E_NOTE}", ""]
     revision = _stratagem_revision(row)
     fm = WikiPageFrontmatter(
         id=str(row["id"]), name_zh=name_zh, name_en=name_en,
@@ -237,7 +238,7 @@ def render_enhancement(row: sqlite3.Row, faction_zh: str,
         L += ["**分数**：{} 分".format(cost), ""]
     L += ["## 携带限制", "", limit or "（源文本未提供）", ""]
     if removed:
-        L[:0] = ["> 历史资料 · 此强化已从第 11 版分队中移除。", ""]
+        L[:0] = [f"> {REMOVED_11E_NOTE}", ""]
     elif _unverified_enhancement(row, prices):
         L[:0] = [f"> {_UNVERIFIED}。", ""]
 
@@ -508,13 +509,13 @@ def generate_all(db_path: Path, wiki_root: Path, *, use_ledger_prices: bool = Tr
                                             r["name"]) + (f"（{_UNVERIFIED}）"
                                                           if _unverified_enhancement(r, prices) else ""))
                                for r, rel in info["enh"]
-                               if not container_current or (_row_get(r, "fp_status") != "removed_11e"
+                               if not container_current or (policy.is_current_rule("enhancement", r["id"])
                                    and policy.current(fid, "enhancement", r["id"], parent_id=r["detachment_id"])))
             strat_links = sorted((rel, _title(_zh_name(r["name_en"], r["name_zh"],
                                                        zh_names.get("stratagems", {})),
                                               r["name_en"]))
                                  for r, rel in info["strat"]
-                                 if not container_current or (_row_get(r, "fp_status") != "removed_11e"
+                                 if not container_current or (policy.is_current_rule("stratagem", r["id"])
                                      and policy.current(fid, "stratagem", r["id"], parent_name=name)))
             page, warns = render_detachment(name, fzh or "", rules, enh_links,
                                             strat_links, zh_names, det_id,

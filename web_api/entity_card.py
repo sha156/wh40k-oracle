@@ -245,6 +245,15 @@ def build_entity_card(
     fkw = tool_result.get("faction_keywords") or []
     faction_keywords = "，".join(str(k) for k in fkw) or None
 
+    source = ds.get('points_source') or next(iter(tool_result.get('points_sources') or []), {})
+    tiers = source.get('tiers') or []
+    if source.get('status') == 'published_snapshot' and len({row['tier'] for row in tiers}) > 1:
+        composition = [to_richtext(f"{row['tier']} · {row['models']} — {row['cost']} {('分' if lang == 'zh' else 'pts')}")
+                       for row in tiers]
+    elif tool_result.get('zh_composition') and not ds.get('historical_points'):
+        composition = [to_richtext(line) for line in tool_result['zh_composition']]
+    else:
+        composition = _composition(ds, lang)
     return EntityCard(
         nameZh=str(name_zh),
         nameEn=str(ds.get("name_en") or ""),
@@ -259,11 +268,7 @@ def build_entity_card(
         loadout=loadout,
         damaged=damaged,
         leads=leads,
-        composition=(
-            [to_richtext(line) for line in tool_result["zh_composition"]]
-            if tool_result.get("zh_composition") and not ds.get("historical_points")
-            else _composition(ds, lang)
-        ),
+        composition=composition,
         keywords=keywords,
         factionKeywords=faction_keywords,
         legend=legend,

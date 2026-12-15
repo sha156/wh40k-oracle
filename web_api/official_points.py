@@ -58,10 +58,18 @@ def _current_unit_rows(conn, ledger):
     policy = Lifecycle(conn)
     if not policy.has_decisions("unit"):
         return ledger
+    from db_compile.mfm import MFM_SLUG_TO_FACTION
     from db_compile.mfm_context import canonical_price_slug
+    routes = {}
+    for slug, owner in MFM_SLUG_TO_FACTION.items():
+        routes.setdefault(owner, []).append(slug)
     identities = {}
     for uid, faction, name_en, keywords in conn.execute("SELECT id,faction_id,name_en,keywords_json FROM units"):
-        identity = (canonical_price_slug(faction, keywords), name_en.casefold())
+        slugs = routes.get(faction, ())
+        slug = slugs[0] if len(slugs) == 1 else canonical_price_slug(faction, keywords)
+        if not slug:
+            continue
+        identity = (slug, name_en.casefold())
         identities.setdefault(identity, set()).add(policy.current(faction, "unit", uid))
     return [row for row in ledger if identities.get(
         (row["faction_slug"], row["unit_name"].casefold())) != {False}]
