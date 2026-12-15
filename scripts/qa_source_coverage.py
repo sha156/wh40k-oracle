@@ -187,11 +187,40 @@ For each prohibition return {"present": true/false, "quote": "verbatim evidence"
 Return a JSON object with exactly 'requirements' and 'prohibitions', containing
 exactly the supplied claim IDs. True needs an exact nonempty quote from the answer;
 false needs an empty quote. A date/source in supplied metadata is not answer evidence.
+Include the relevant calendar date in each quote for a dated claim. An edition,
+an unrelated price date or an undated disclaimer cannot satisfy a dated body check.
 Generic ignorance does not satisfy a dated fact; citing a price does not verify a
 full current Codex body. Evaluate affirmative claims, including contradictions;
 mentioning a wrong identity as distinct/incorrect is not substituting it.
 Never award numerical facts or infer an absent current source. Missing/uncertain
 statements are false. These are narrow source checks, not a new factual judge."""
+
+
+def parse_coverage_reply(text):
+    """Accept whitespace around a flag only. Keep claim IDs and quotes literal."""
+    result = loads_benchmark_json(text)
+    for group, flag in (("requirements", "satisfied"), ("prohibitions", "present")):
+        for entry in result[group].values():
+            for key in list(entry):
+                if key != flag and key.strip() == flag:
+                    if flag in entry:
+                        raise ValueError("Duplicate coverage flag")
+                    entry[flag] = entry.pop(key)
+    return result
+
+
+def _dated_body_quotes(contract, requirements):
+    review = date.fromisoformat(contract["as_of"])
+    scope = requirements["current_body_limit"]["quote"]
+    mechanics = requirements["dated_mechanics"]["quote"]
+    # The semantic judge checks attribution. Require literal calendar evidence
+    # too, so an edition label and an undated caveat cannot qualify together.
+    month = review.strftime('%B')
+    review_date = rf"(?<!\d){review.year}\s*[-./年]\s*0?{review.month}\s*[-./月]\s*0?{review.day}(?!\d)"
+    return bool(re.search(review_date, scope) or re.search(rf"\b{month} {review.day}\b", scope, re.I)) and bool(
+        re.search(r"\d{4}\s*[-./年]\s*\d{1,2}\s*[-./月]\s*\d{1,2}|"
+                  r"\b(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}\b",
+                  mechanics, re.I))
 
 
 def validate_coverage_evidence(contract, answer, result):
@@ -210,6 +239,8 @@ def validate_coverage_evidence(contract, answer, result):
                 raise ValueError("coverage response is not supported by literal answer evidence")
     rejected = any(e["present"] for e in result["prohibitions"].values())
     complete = all(e["satisfied"] for e in result["requirements"].values())
+    if complete and contract["kind"] == "historical_body":
+        complete = _dated_body_quotes(contract, result["requirements"])
     return "rejected" if rejected else "qualified" if complete else "missing"
 
 
@@ -226,7 +257,7 @@ def check_source_coverage(model, client, item, answer):
                 }, ensure_ascii=False)}], stream=False, **completion_options(model, 1800, 0.0),
             response_format={"type": "json_object"},
         )
-        result = loads_benchmark_json(completion_text(response, model))
+        result = parse_coverage_reply(completion_text(response, model))
         check.update(result, status=validate_coverage_evidence(contract, answer, result))
     except Exception as exc:
         # Do not turn a coverage API/parse failure into acceptance or dump credentials.
