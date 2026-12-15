@@ -499,22 +499,34 @@ def _published_price_note(record, cost=None):
 
 
 _SAVE_ROLL = re.compile(
-    r"\s+on\s+(?:an?\s+)?(?:(?:un)?modified\s+)?"
-    r"(?:(?:(?:dice|die|d6)\s+)?rolls?\b|"
-    r"(?:[1-6]|one|two|three|four|five|six)"
-    r"(?:['’]?s|es|\s*\+|[- ](?:plus|up)|\s+or\s+(?:higher|better|above|greater|more))?"
-    r"(?=\s*(?:$|[,?.!;:/()]|\b(?:and|but|if|when|against|vs|versus|in|on|at|for|from|with|without|"
-    r"before|after|by|outside|under|while|during|unmodified|\w+ly)\b)))",
+    r"(?:an?\s+)?(?:(?:un)?modified\s+)?"
+    r"(?P<roll>(?:(?:dice|die|d6)\s+)?rolls?\b)|"
+    r"(?P<article>an?\s+)?(?:(?:un)?modified\s+)?(?:[1-6]|one|two|three|four|five|six)"
+    r"(?P<threshold>['’]?s\b|es\b|\s*\+|[- ](?:plus|up)\b|\s+or\s+(?:higher|better|above|greater|more)\b)?(?!\w)",
     re.I,
 )
+
+
+def _save_roll_target(clause, target):
+    match = _SAVE_ROLL.match(target)
+    if not match:
+        return False
+    if match["roll"]:
+        return True
+    if re.search(r"\bhow\s+(?:much|many\s+(?:points?|pts?))\b", clause, re.I):
+        return False
+    remainder = target[match.end():].strip()
+    if re.match(r"(?:(?!against\b|vs\b|versus\b|in\b|when\b|if\b|with\b|for\b|on\b|rolls?\b)"
+                r"[\w'’-]+\s+)*(?:units?|models?|squads?|copies|purchases?|points?|pts?)\b", remainder, re.I):
+        return False
+    return bool(match["threshold"] or match["article"] or
+                (not remainder and re.search(r"\b(?:do they|does it)\s+$", clause, re.I)))
 
 
 def _requests_defensive_save(question):
     for match in re.finditer(r"\bsaves?\b", question, re.I):
         before, after = question[:match.start()], question[match.end():]
         if re.search(r"(?:\b(?:armou?r|defensive|its|their|the|what|which)|['’]s|\d\+)\s+$", before, re.I):
-            return True
-        if _SAVE_ROLL.match(after):
             return True
         clause = re.split(r"[,?.!;/]|\b(?:and|or|but)\b", before, flags=re.I)[-1]
         roll = re.search(r"\b(on\s+)?(?:what|which)\s+(?:(?:dice|die|d6)\s+)?"
@@ -524,7 +536,10 @@ def _requests_defensive_save(question):
         if on := re.match(r"\s+on\b", after, re.I):
             if roll:
                 return True
-            target = re.split(r"[,?.!;/]|\b(?:and|or|but)\b", after[on.end():], maxsplit=1, flags=re.I)[0].strip()
+            target = re.split(r"[,?.!;/]|\b(?:and|but)\b", after[on.end():], maxsplit=1, flags=re.I)[0].strip()
+            if _save_roll_target(clause, target):
+                return True
+            target = re.split(r"\bor\b", target, maxsplit=1, flags=re.I)[0].strip()
             if target and not re.match(
                 r"(?:\w+ly|unmodified|by default|most of the time|in|at|for|vs\.?|versus|against|when|if|with|without|"
                 r"before|after|under|while|outside|during|from|(?:an? |the )?(?:d6|dice|die|roll))\b", target, re.I
