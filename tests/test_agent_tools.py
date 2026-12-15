@@ -1193,6 +1193,6 @@ class TestToolRegistry:
             "search_wiki", "get_entity", "get_keyword_definition",
             "judge_fight_order", "simulate_combat", "validate_roster",
             "critique_roster", "calc_points", "get_datasheet", "archive_answer",
-            "rag_search", "entity_resolver", "list_faction_units", "get_weapon_profile",
+            "rag_search", "web_search", "entity_resolver", "list_faction_units", "get_weapon_profile",
         }
         assert set(agent_tools.TOOLS) == expected

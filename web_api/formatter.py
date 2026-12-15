@@ -239,6 +239,15 @@ def _derive_cites(
             tags = sections.get(key, set())
             _add(book, page=page, section=next(iter(tags)) if len(tags) == 1 else None, wiki=wiki)
 
+    # Only transport annotations in this request can supply web links and labels.
+    web_urls = set()
+    for search in recorder.get_results("web_search"):
+        for link in search.get("citations", []):
+            if link["url"] in web_urls:
+                continue
+            web_urls.add(link["url"])
+            cites.append(Cite(n=len(cites) + 1, book=link["title"], url=link["url"],
+                              domainLabel=link["domainLabel"]))
     return cites
 
 

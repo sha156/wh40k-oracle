@@ -44,7 +44,9 @@ export function validAnswer(value) {
     && ["ok", "degraded"].includes(String(step.status)) && optionalString(step.result) && optionalString(step.note))) return false;
   if (!Array.isArray(value.cites) || !value.cites.every((cite) => record(cite) && integer(cite.n) && string(cite.book) && string(cite.wiki)
     && (cite.page === undefined || integer(cite.page)) && optionalString(cite.section) && optionalString(cite.term)
-    && (cite.url === null || optionalString(cite.url)))) return false;
+    && (cite.url === null || optionalString(cite.url))
+    && (cite.domainLabel === undefined || (["官方网页", "社区镜像，非官方", "网络搜索，未核实"].includes(cite.domainLabel)
+      && string(cite.url) && /^https?:\/\//i.test(cite.url))))) return false;
   if (!strings(value.followups) || !optionalString(value.traceWarn)) return false;
   if (value.sensitivity !== undefined && (!record(value.sensitivity) || !string(value.sensitivity.title) || !rich(value.sensitivity.text))) return false;
   if (value.cta !== undefined && (!record(value.cta) || !["simulator", "roster", "wiki"].includes(String(value.cta.kind))

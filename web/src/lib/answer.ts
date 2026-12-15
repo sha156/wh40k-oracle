@@ -130,6 +130,7 @@ export interface Cite {
   term?: string; // 无页码时红色高亮的词条名，如 "重型"
   wiki: string;
   url?: string | null;
+  domainLabel?: "官方网页" | "社区镜像，非官方" | "网络搜索，未核实";
 }
 
 /** E8 CTA */

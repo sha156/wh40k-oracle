@@ -19,6 +19,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Callable, Dict, List, Optional
 
+from agent.web_search import web_search
 from db_compile.calc_points import UnitPoints, calc_points as _calc_points_impl
 from db_compile.entity_resolver import EntityResolver, _FACTION_QUALIFIED, load_unit_aliases
 from db_compile.lifecycle import Lifecycle, read_only
@@ -1981,6 +1982,7 @@ PUBLIC_TOOL_ARGUMENTS = MappingProxyType({
     "get_weapon_profile": frozenset({"name", "offset"}),
     "archive_answer": frozenset({"title", "content"}),
     "rag_search": frozenset({"query"}),
+    "web_search": frozenset({"query"}),
     "entity_resolver": frozenset({"name"}),
 })
 
@@ -1999,6 +2001,7 @@ TOOL_SPECS: List[Dict[str, str]] = [
     {"name": "get_weapon_profile", "description": "按完整中英文武器名查结构库的属性、持有单位、阵营及兵牌来源；同名异属性分别列出"},
     {"name": "archive_answer", "description": "把判定/结论存为 wiki 页（本迭代未接线）"},
     {"name": "rag_search", "description": "现有混合检索（兜底）"},
+    {"name": "web_search", "description": "联网查未解析的俗名/型号、近期发布与 FAQ，或应用户明确要求搜索。每题最多两次"},
     {"name": "entity_resolver", "description": "中文名/英文名/社区俗名 → canonical id"},
 ]
 
@@ -2016,6 +2019,7 @@ TOOLS: Dict[str, Callable[..., Dict[str, Any]]] = {
     "get_weapon_profile": get_weapon_profile,
     "archive_answer": archive_answer,
     "rag_search": rag_search,
+    "web_search": web_search,
     "entity_resolver": entity_resolver,
 }
 

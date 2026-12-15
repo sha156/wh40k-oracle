@@ -1,5 +1,9 @@
 import type { Answer, Cite, RichText } from "./answer";
 
+export function citationTitle(cite: Cite): string {
+  return cite.domainLabel ? `网络搜索 · ${cite.domainLabel} · ${cite.book}` : cite.book;
+}
+
 export function citationPage(cite: Cite): string {
   if (cite.book === "Core Rules - New 40K Core Rules" && cite.section === "05.04" && cite.page === 18) {
     return "PDF p.19（索引 p.18）";
@@ -29,7 +33,7 @@ export function answerMarkdown(question: string, answer: Answer, savedAt = new D
   lines.push("## 引用", "");
   for (const cite of answer.cites) {
     const location = citationPage(cite);
-    lines.push(`[${cite.n}] ${cite.book}${location ? ` · ${location}` : ""}${cite.term ? ` · ${cite.term}` : ""}`);
+    lines.push(`[${cite.n}] ${citationTitle(cite)}${location ? ` · ${location}` : ""}${cite.term ? ` · ${cite.term}` : ""}`);
     if (cite.section) lines.push(`类别：${cite.section}`);
     if (cite.wiki) lines.push(`Wiki：${cite.wiki}`);
     if (cite.url) lines.push(cite.url);

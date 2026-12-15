@@ -177,6 +177,8 @@ class Cite(BaseModel):
     term: Optional[str] = None
     wiki: str = ""
     url: Optional[str] = None
+    domainLabel: Optional[Literal["官方网页", "社区镜像，非官方", "网络搜索，未核实"]] = Field(
+        default=None, exclude_if=lambda value: value is None)
 
 
 # ── E8 CTA / 敏感性 ───────────────────────────────────────────────

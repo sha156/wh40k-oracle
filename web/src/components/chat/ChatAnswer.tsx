@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import type { RichText } from "@/lib/answer";
 import type { ChatMessage } from "@/lib/chat-state";
-import { answerMarkdown, citationPage, downloadAnswer } from "@/lib/answer-export";
+import { answerMarkdown, citationPage, citationTitle, downloadAnswer } from "@/lib/answer-export";
 import { Rich } from "../ui/Rich";
 import { Datasheet } from "./Datasheet";
 import styles from "./Chat.module.css";
@@ -56,7 +56,7 @@ export function ChatAnswer({ message, onRetry, retryDisabled }: { message: ChatM
         <summary>来源 · {answer.cites.length} 条</summary>
         <ol className={styles.sources}>
           {answer.cites.map((cite, index) => <li key={`${cite.n}-${index}`} value={cite.n}>
-            <span className={styles.sourceTitle}>{[cite.book, citationPage(cite) || cite.term].filter(Boolean).join(" · ")}</span>
+            <span className={styles.sourceTitle}>{[citationTitle(cite), citationPage(cite) || cite.term].filter(Boolean).join(" · ")}</span>
             {cite.section ? <span> · {cite.section}</span> : null}
             {cite.url && /^https?:\/\//i.test(cite.url) ? <a href={cite.url} target="_blank" rel="noopener noreferrer">打开来源</a> : null}
             {cite.wiki ? <div className={styles.sourcePath}>{cite.wiki}</div> : null}

@@ -24,6 +24,7 @@ from agent.answer_notes import clean_answer, distinct_notes, public_note, qualif
 from agent.public_errors import (PublicActionError, PublicToolContractError,
                                  public_failure, public_tool_result)
 from agent.tools import PUBLIC_TOOL_ARGUMENTS, TOOL_SPECS, TOOLS, attested_keyword_slug
+from agent.web_search import MAX_SEARCHES, enabled as web_search_enabled
 from core_rules_sections import question_parts
 
 MAX_STEPS = 6
@@ -976,6 +977,9 @@ class AgentLoop:
         messages.append({"role": "user", "content": user_input})
         definition_term = _explicit_rule_term(user_input) if not history else None
         tool_calls: List[str] = []
+        search_count = 0
+        broaden_search = False
+        nudged_for_search = False
         nudged_for_tools = False
         nudged_for_empty = False       # 空 final 只给一次重答机会（评审 M#5）
         nudged_for_entity_argument = False
@@ -1116,6 +1120,15 @@ class AgentLoop:
                 })
                 continue
 
+            if tool_name == "web_search":
+                if search_count >= MAX_SEARCHES:
+                    messages.append({"role": "tool", "name": tool_name, "content": {
+                        "found": False, "note": "本题网络搜索次数已用完，请根据已有来源回答或查本地工具。"}})
+                    continue
+                search_count += 1
+                if broaden_search:
+                    args = {**args, "broaden": True}
+
             if tool_name == "rag_search" and "rag_search" not in tool_calls and not history:
                 if question_parts(user_input):
                     # A keyword rewrite can erase one of the user's questions and
@@ -1147,7 +1160,19 @@ class AgentLoop:
             tool_calls.append(tool_name)
 
             _update_lookups(pending, tool_name, args, result)
+            if tool_name == "web_search":
+                # A search miss is a scoped finding, never a reason to discard local facts.
+                broaden_search = result.get("ok") is True and not result.get("found")
             if tool_name != "rag_search" and _is_empty_result(tool_name, result):
+                if (tool_name in ("entity_resolver", "get_entity", "get_datasheet")
+                        and not nudged_for_search and not search_count and not result.get("error")
+                        and "web_search" in self.tools and web_search_enabled()):
+                    nudged_for_search = True
+                    messages.append({"role": "tool", "name": tool_name, "content": result})
+                    messages.append({"role": "user", "content": (
+                        "若为未知俗名或型号，用 web_search 核对英文全名后重查本地兵牌。"
+                        "其他情况用 rag_search 查原文。未命中不能证明不存在。")})
+                    continue
                 # Keep the existing late-miss recovery for verified evidence.
                 # A datasheet near miss, however, must not substitute a similar
                 # unit for the requested one: supplement the evidence with PDF search.

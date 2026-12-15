@@ -31,6 +31,7 @@ PUBLIC_ARGS = {
     "get_weapon_profile": {"name": "fixture", "offset": 5},
     "archive_answer": {"title": "Fixture", "content": "Fixture content"},
     "rag_search": {"query": "fixture"},
+    "web_search": {"query": "fixture"},
     "entity_resolver": {"name": "fixture"},
 }
 INTERNAL_ARGS = ("db_path", "resolver", "wiki_root", "app_path", "core_rules_dir",

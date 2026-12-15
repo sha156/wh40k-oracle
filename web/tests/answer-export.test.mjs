@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { answerMarkdown, citationPage } from "../src/lib/answer-export.ts";
+import { validAnswer } from "../src/lib/answer-validation.mjs";
 
 const answer = {
   summary: "One lookup", trace: [], degraded: true,
@@ -9,6 +10,15 @@ const answer = {
   cites: [{ n: 1, book: "L3 structured database", term: "Commander", wiki: "", section: "Merged card" }],
   followups: [], sensitivity: { title: "Limit", text: [{ t: "text", s: "Keep ~~~ and 中文" }] },
 };
+
+test("web sources keep their marker and validated domain label", () => {
+  const cite = { n: 1, book: "Card", wiki: "", url: "https://wahapedia.ru/", domainLabel: "社区镜像，非官方" };
+  const result = { ...answer, cites: [cite] };
+  assert.equal(validAnswer(result), true);
+  assert.match(answerMarkdown("Search", result), /网络搜索 · 社区镜像，非官方 · Card/);
+  assert.equal(validAnswer({ ...answer, cites: [{ ...cite, domainLabel: "unknown" }] }), false);
+  assert.equal(validAnswer({ ...answer, cites: [{ ...cite, url: undefined }] }), false);
+});
 
 test("archive keeps source limits and a lossless snapshot without inventing pages", () => {
   const out = answerMarkdown("Orders?\nDetails", answer, new Date("2026-09-20T00:00:00Z"));

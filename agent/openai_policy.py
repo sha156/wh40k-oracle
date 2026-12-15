@@ -16,9 +16,13 @@ def completion_options(model: str, max_tokens: int, temperature: float) -> dict:
     return options
 
 
-def completion_text(response: Any, model: str) -> str:
+def check_response_model(response: Any, model: str) -> None:
     if model == ASTRA_MODEL and getattr(response, "model", None) != model:
         raise ValueError("Unexpected response model")
+
+
+def completion_text(response: Any, model: str) -> str:
+    check_response_model(response, model)
     return response.choices[0].message.content
 
 

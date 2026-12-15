@@ -1,5 +1,5 @@
 import type { Cite } from "@/lib/answer";
-import { citationPage } from "@/lib/answer-export";
+import { citationPage, citationTitle } from "@/lib/answer-export";
 import { SlotBadge } from "../ui/SlotBadge";
 import { WaxSeal } from "../ui/WaxSeal";
 
@@ -19,7 +19,7 @@ export function CiteSeals({ cites }: CiteSealsProps) {
         >
           <WaxSeal className="absolute top-3 left-2.5">{c.n}</WaxSeal>
           <div className="text-[12.8px] leading-normal font-bold">
-            {c.book}
+            {citationTitle(c)}
             {c.section ? <> {c.section} ·</> : null}{" "}
             <span className="font-cond text-[12.5px] font-bold text-redfont">
               {citationPage(c) || c.term}
@@ -31,7 +31,7 @@ export function CiteSeals({ cites }: CiteSealsProps) {
             target="_blank"
             rel="noopener noreferrer"
           >
-            官方来源 ↗
+            {c.domainLabel ? "打开来源" : "官方来源"} ↗
           </a> : <span className="mt-[3px] block font-mono text-[10.5px] text-[#6b6046]">{c.wiki}</span>}
         </div>
       ))}
