@@ -685,7 +685,7 @@ def get_entity(
         return {"found": False, "page": None, "resolved_via": resolved,
                 "suggestions": list(resolved["suggestions"]),
                 "note": _RESOLVER_NEAR_MISS_NOTE + title_hint}
-    if resolved["confidence"] == "ambiguous" and not reviewed_ambiguity:
+    if resolved["confidence"] == "ambiguous" and not reviewed_ambiguity and not resolved.get("identities"):
         # Chinese aliases may themselves collapse same-named faction copies.
         # Expand those candidates before asking the model to re-query, so it
         # can choose a qualified identity rather than taking a hidden sibling.

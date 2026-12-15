@@ -113,6 +113,8 @@ def test_get_entity_uses_canonical_vehicle_id_with_colliding_wiki_titles(
                        tools.search_wiki(bare, wiki_root=wiki)):
             assert result["page"] is None
             assert result["resolved_via"]["confidence"] == "ambiguous"
+            assert set(result["resolved_via"]["candidates"]) == {"Rhino (SM)", "Chaos Rhino (CSM)"}
+            assert "Chaos Rhino (WE)" not in result.get("note", "")
     for query, expected_id in ((marine_query, sm), ("吞世者" + source, we), ("吞世者" + bare, we)):
         result = tools.get_entity(query, wiki_root=wiki, resolver=resolver)
         assert result["found"] is True
