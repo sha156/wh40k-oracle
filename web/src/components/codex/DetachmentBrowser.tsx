@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { SectionList } from "@/components/codex/Blocks";
+import { Original } from "@/components/codex/Original";
+import { chineseTerm, hasChinese } from "@/lib/codex-zh";
 import type { FactionRow } from "@/lib/codex";
 import {
   fetchDetachmentDetail,
@@ -16,7 +18,7 @@ import {
 
 /** 0 CP 是真值（确有 0 CP 战略），null 才是未知——`cp || "未知"` 会把 0 说成未知 */
 function cpLabel(cp: number | null): string {
-  return cp === null ? "CP 未知" : `${cp} CP`;
+  return cp === null ? "指挥点未知" : `${cp} 指挥点`;
 }
 
 /** 同理：0 分是真值，null 是库里本来就没这项（照实说未知，不写 0） */
@@ -35,6 +37,22 @@ const PHASE_ZH: Record<string, string> = {
   "Charge phase": "冲锋阶段",
   "Fight phase": "战斗阶段",
   "Any phase": "任意阶段",
+  "Shooting or Fight phase": "射击或战斗阶段",
+  "Movement or Charge phase": "移动或冲锋阶段",
+  "Shooting or Charge phase": "射击或冲锋阶段",
+  "Command or Fight phase": "指挥或战斗阶段",
+  "Charge or Fight phase": "冲锋或战斗阶段",
+  "Opponents Shooting phase": "对手射击阶段",
+  "Opponent's Shooting phase": "对手射击阶段",
+  "Opponent's Movement phase": "对手移动阶段",
+  "Opponent's Shooting or Fight phase": "对手射击或战斗阶段",
+};
+
+const TYPE_ZH: Record<string, string> = {
+  "Battle Tactic Stratagem": "战斗战术",
+  "Strategic Ploy Stratagem": "战略谋划",
+  "Epic Deed Stratagem": "史诗事迹",
+  "Wargear Stratagem": "装备战略",
 };
 
 /**
@@ -60,24 +78,9 @@ function metaLine(...parts: string[]): string {
   return parts.filter((p) => p.trim() !== "").join(" · ");
 }
 
-/**
- * 名字两行：中文名在上、英文名压在下面。
- *
- * 中文名缺失是常态而非例外（实测分队 0/324、战略 759/1647、增强 381/1058 有中文名），
- * 此时上行已经回落成英文名——再无脑画一遍下行，就是把同一个名字原样印两遍。
- * 所以下行只在**确有中文名**时出现。
- */
-function NameLines({ nameZh, nameEn }: { nameZh: string | null; nameEn: string }) {
-  return (
-    <>
-      <span className="block truncate text-[13.5px] text-bone">{nameZh ?? nameEn}</span>
-      {nameZh === null ? null : (
-        <span className="block truncate font-cond text-[11px] tracking-[1px] text-[#6f827c] uppercase">
-          {nameEn}
-        </span>
-      )}
-    </>
-  );
+function displayName(item: DetachmentSummary | StratagemBrief | EnhancementBrief, original: boolean, fallback: string) {
+  if (original) return item.nameEn;
+  return hasChinese(item.nameZh) ? item.nameZh : `${fallback} · 暂无译名`;
 }
 
 function toggled(set: ReadonlySet<string>, id: string): Set<string> {
@@ -86,30 +89,33 @@ function toggled(set: ReadonlySet<string>, id: string): Set<string> {
   return next;
 }
 
-function errText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
-
 /** 503 = wiki/ 卷没挂（部署问题），404 = 查无此页（数据问题）——两种话不一样，混在一起就没人修 */
 function apiHint(e: unknown, what: string): string {
   const status = e instanceof WikiApiError ? e.status : 0;
   if (status === 503) {
-    return `${what}没取到（503）：后端读不到 wiki/ 目录。分队页是离线生成物 wiki/factions/*/detachments/*.md，容器化部署要确认 wiki/ 只读卷挂上了。`;
+    return `${what}暂不可用（503），请检查分队资料是否已加载。`;
   }
   if (status === 404) {
     return `${what}没取到（404）：后端查无此阵营/分队。`;
   }
-  return `${what}没取到（${errText(e)}）。`;
+  return `${what}加载失败，请稍后重试。`;
 }
 
 interface StratagemRowProps {
   s: StratagemBrief;
   detachmentEn: string;
+  original: boolean;
+  index: number;
   open: boolean;
   onToggle: (id: string) => void;
 }
 
-function StratagemRow({ s, detachmentEn, open, onToggle }: StratagemRowProps) {
+function StratagemRow({ s, detachmentEn, open, onToggle, original, index }: StratagemRowProps) {
+  const type = shortType(s.stratagemType, detachmentEn);
+  const meta = original ? metaLine(s.phase, type) : metaLine(
+    PHASE_ZH[s.phase] ?? (s.phase ? "阶段暂无译文" : ""),
+    TYPE_ZH[type] ?? (type ? "类型暂无译文" : ""),
+  );
   return (
     <li className="border-b border-[#1a2624] last:border-b-0">
       <button
@@ -121,14 +127,14 @@ function StratagemRow({ s, detachmentEn, open, onToggle }: StratagemRowProps) {
         }`}
       >
         <span className="min-w-0 flex-1">
-          <NameLines nameZh={s.nameZh} nameEn={s.nameEn} />
+          {displayName(s, original, `战略 ${index + 1}`)}
         </span>
         {/* 阶段/类型在手机上藏起来（三列挤成一坨），展开区补一行给它 */}
         <span
           className="min-w-0 flex-1 truncate text-right text-[11.5px] text-[#8fa19b] max-tablet:hidden"
-          title={s.stratagemType}
+          title={meta}
         >
-          {metaLine(PHASE_ZH[s.phase] ?? s.phase, shortType(s.stratagemType, detachmentEn))}
+          {meta}
         </span>
         <span
           className={`clip-slant-8 flex-none border px-2 py-[1px] font-cond text-[11.5px] tracking-[1px] ${
@@ -143,12 +149,14 @@ function StratagemRow({ s, detachmentEn, open, onToggle }: StratagemRowProps) {
       {open ? (
         <div className="border-t border-panel-line bg-[#0a1214] px-3 py-2">
           <p className="mb-1.5 hidden font-mono text-[11px] text-[#5c6f6a] max-tablet:block">
-            {metaLine(PHASE_ZH[s.phase] ?? s.phase, s.stratagemType)}
+            {meta}
           </p>
+          {!original && <Original label="查看战略原名、阶段与类型">{metaLine(s.nameEn, s.phase, s.stratagemType)}</Original>}
           <SectionList
             sections={s.sections}
             compact
-            emptyHint="未收录分段正文（WHEN/TARGET/EFFECT 未拆出）"
+            localize={!original}
+            emptyHint="未收录使用时机、对象和效果等分段正文"
           />
         </div>
       ) : null}
@@ -158,11 +166,13 @@ function StratagemRow({ s, detachmentEn, open, onToggle }: StratagemRowProps) {
 
 interface EnhancementRowProps {
   e: EnhancementBrief;
+  original: boolean;
+  index: number;
   open: boolean;
   onToggle: (id: string) => void;
 }
 
-function EnhancementRow({ e, open, onToggle }: EnhancementRowProps) {
+function EnhancementRow({ e, open, onToggle, original, index }: EnhancementRowProps) {
   return (
     <li className="border-b border-[#1a2624] last:border-b-0">
       <button
@@ -174,7 +184,7 @@ function EnhancementRow({ e, open, onToggle }: EnhancementRowProps) {
         }`}
       >
         <span className="min-w-0 flex-1">
-          <NameLines nameZh={e.nameZh} nameEn={e.nameEn} />
+          {displayName(e, original, `增强 ${index + 1}`)}
         </span>
         <span
           className={`clip-slant-8 flex-none border px-2 py-[1px] font-cond text-[11.5px] tracking-[1px] ${
@@ -188,7 +198,8 @@ function EnhancementRow({ e, open, onToggle }: EnhancementRowProps) {
       </button>
       {open ? (
         <div className="border-t border-panel-line bg-[#0a1214] px-3 py-2">
-          <SectionList sections={e.sections} compact emptyHint="未收录分段正文" />
+          {!original && <Original label="查看增强原名">{e.nameEn}</Original>}
+          <SectionList sections={e.sections} localize={!original} compact emptyHint="未收录分段正文" />
         </div>
       ) : null}
     </li>
@@ -251,6 +262,7 @@ export function DetachmentBrowser({ factions, onError }: DetachmentBrowserProps)
   const [items, setItems] = useState<DetachmentSummary[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [original, setOriginal] = useState(false);
   const [slug, setSlug] = useState<string | null>(null);
   const [detail, setDetail] = useState<DetachmentDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -265,6 +277,7 @@ export function DetachmentBrowser({ factions, onError }: DetachmentBrowserProps)
 
   // 阵营是外部异步灌进来的：派生首选而不是在 effect 里补 setState（少一次渲染）
   const factionId = pickedFaction ?? factions[0]?.id ?? null;
+  const numbered = useMemo(() => (items ?? []).map((item, i) => ({ ...item, label: `分队 ${i + 1}` })), [items]);
 
   useEffect(() => {
     if (!factionId) return;
@@ -335,15 +348,14 @@ export function DetachmentBrowser({ factions, onError }: DetachmentBrowserProps)
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const rows = items ?? [];
-    if (!q) return rows;
-    return rows.filter(
+    if (!q) return numbered;
+    return numbered.filter(
       (d) =>
         d.nameEn.toLowerCase().includes(q) ||
         (d.nameZh ?? "").toLowerCase().includes(q) ||
         (d.ruleName ?? "").toLowerCase().includes(q),
     );
-  }, [items, query]);
+  }, [numbered, query]);
 
   const allStratOpen =
     detail != null && detail.stratagems.length > 0 && openStrat.size === detail.stratagems.length;
@@ -356,6 +368,7 @@ export function DetachmentBrowser({ factions, onError }: DetachmentBrowserProps)
         {/* 阵营用下拉不用铺开按钮：25 个按钮会把列表挤下屏，且与「单位」页签的同名按钮
             在 DOM 里共存（两个页签都常驻），点选与 e2e 选择器都会歧义 */}
         <select
+          aria-label="选择分队阵营"
           value={factionId ?? ""}
           onChange={(e) => selectFaction(e.target.value)}
           className="min-w-[180px] border border-[#2b423d] bg-dark px-2 py-1.5 font-body text-[13px] text-bone outline-none focus:border-tau"
@@ -363,7 +376,7 @@ export function DetachmentBrowser({ factions, onError }: DetachmentBrowserProps)
           {factions.length === 0 ? <option value="">载入阵营…</option> : null}
           {factions.map((f) => (
             <option key={f.id} value={f.id}>
-              {f.nameZh ?? f.name}
+              {f.nameZh ?? chineseTerm(f.name) ?? "阵营暂无译名"}
             </option>
           ))}
         </select>
@@ -372,8 +385,12 @@ export function DetachmentBrowser({ factions, onError }: DetachmentBrowserProps)
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="筛选分队（中/英名、规则名）"
+          aria-label="筛选分队（中/英名、规则名）"
           className="w-[240px] border border-[#2b423d] bg-dark px-3 py-1.5 font-body text-[13px] text-bone outline-none placeholder:text-[#5c6f6a] focus:border-tau max-tablet:w-full max-tablet:text-[16px]"
         />
+        <button type="button" className="border border-gold/50 px-3 py-1.5 text-[13px] text-gold" onClick={() => setOriginal(!original)}>
+          {original ? "返回中文" : "查看分队英文原文"}
+        </button>
         <span className="font-mono text-[11.5px] text-[#5c6f6a]">
           {items === null
             ? // 阵营清单是父页给的：它没到（多半是后端没连上，横幅已在上方）时别说"载入分队"
@@ -388,8 +405,7 @@ export function DetachmentBrowser({ factions, onError }: DetachmentBrowserProps)
 
       {/* 两条口径先说清楚：分队名≠分队规则名（最容易搞反）；核心战略不挂分队，本页列不到 */}
       <p className="mb-3 font-mono text-[11px] text-[#5c6f6a]">
-        列表里的名字是分队容器名，「规则」一行才是分队规则名（Awakened Dynasty
-        的规则叫 Command Protocols）；不属任何分队的核心战略不在本页。
+        列表按分队名称排列，「规则」一行显示分队规则名。本页仅收录分队专属战略，不含核心战略。
       </p>
 
       {listError ? (
@@ -415,10 +431,10 @@ export function DetachmentBrowser({ factions, onError }: DetachmentBrowserProps)
                       d.slug === slug ? "bg-[#16303550]" : ""
                     }`}
                   >
-                    <NameLines nameZh={d.nameZh} nameEn={d.nameEn} />
+                    <span className="block text-[13.5px] text-bone">{displayName(d, original, d.label)}</span>
                     <span className="mt-0.5 flex items-baseline gap-2">
                       <span className="min-w-0 flex-1 truncate text-[11.5px] text-[#8fa19b]">
-                        规则 · {d.ruleName ?? "未标注"}
+                        规则 · {d.ruleName && !original && !hasChinese(d.ruleName) ? "暂无译名" : d.ruleName ?? "未标注"}
                       </span>
                       {/* 300px 的列放不下「N 战略 / M 增强」，缩成「略/增」并把全称挂 title */}
                       <span
@@ -451,27 +467,21 @@ export function DetachmentBrowser({ factions, onError }: DetachmentBrowserProps)
               载入分队详情……
             </div>
           ) : detail ? (
-            <>
+            <div key={detail.slug} className="text-bone [overflow-wrap:anywhere]">
               <div className="clip-plate-10 border border-panel-line bg-panel">
                 <div className="flex flex-wrap items-baseline gap-x-3 bg-[linear-gradient(var(--color-tau-ban),#0e3b44)] px-3.5 py-2">
                   <span className="font-cond text-[15px] font-bold tracking-[2px] text-white uppercase [text-shadow:0_1px_2px_#000]">
-                    {detail.nameZh ?? detail.nameEn}
+                    {displayName(detail, original, numbered.find((d) => d.slug === slug)?.label ?? "分队")}
                   </span>
-                  {/* 同 NameLines：分队全库都没有中文名，副标题会与主标题一字不差 */}
-                  {detail.nameZh === null ? null : (
-                    <span className="font-cond text-[12.5px] tracking-[1px] text-[#cfe3e8] uppercase">
-                      {detail.nameEn}
-                    </span>
-                  )}
                   <span className="ml-auto font-cond text-[12px] tracking-[1px] text-[#e8ddd0]">
-                    {detail.factionZh ?? detail.factionId}
+                    {detail.factionZh ?? factions.find((f) => f.id === detail.factionId)?.nameZh ?? "阵营暂无译名"}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-panel-line px-3.5 py-1.5 font-mono text-[11.5px] text-[#8fa19b]">
                   <span>
                     分队规则{" "}
                     <b className="font-cond text-[13px] text-bone">
-                      {detail.ruleName ?? "未标注"}
+                      {detail.ruleName && !original && !hasChinese(detail.ruleName) ? "暂无译名" : detail.ruleName ?? "未标注"}
                     </b>
                   </span>
                   <span>
@@ -481,8 +491,10 @@ export function DetachmentBrowser({ factions, onError }: DetachmentBrowserProps)
                   </span>
                 </div>
                 <div className="px-3.5 py-2.5">
+                  {!original && <Original label="查看分队和规则原名">{metaLine(detail.nameEn, detail.ruleName ?? "")}</Original>}
                   <SectionList
                     sections={detail.ruleSections}
+                    localize={!original}
                     emptyHint="本页未收录分队规则正文"
                   />
                 </div>
@@ -503,8 +515,10 @@ export function DetachmentBrowser({ factions, onError }: DetachmentBrowserProps)
                   <p className="px-3.5 py-3 font-mono text-[12px] text-sage">本分队无增强</p>
                 ) : (
                   <ul>
-                    {detail.enhancements.map((e) => (
+                    {detail.enhancements.map((e, i) => (
                       <EnhancementRow
+                        index={i}
+                        original={original}
                         key={e.id}
                         e={e}
                         open={openEnh.has(e.id)}
@@ -530,8 +544,10 @@ export function DetachmentBrowser({ factions, onError }: DetachmentBrowserProps)
                   <p className="px-3.5 py-3 font-mono text-[12px] text-sage">本分队无战略</p>
                 ) : (
                   <ul>
-                    {detail.stratagems.map((s) => (
+                    {detail.stratagems.map((s, i) => (
                       <StratagemRow
+                        index={i}
+                        original={original}
                         key={s.id}
                         s={s}
                         detachmentEn={detail.nameEn}
@@ -542,7 +558,7 @@ export function DetachmentBrowser({ factions, onError }: DetachmentBrowserProps)
                   </ul>
                 )}
               </Group>
-            </>
+            </div>
           ) : (
             <div className="border border-dashed border-panel-line bg-[#0d1517] px-4 py-16 text-center font-cond text-[14px] tracking-[1px] text-[#5c6f6a] uppercase">
               ← 选择左侧分队查看规则与战略

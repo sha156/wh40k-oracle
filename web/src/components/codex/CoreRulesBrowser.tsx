@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import { Blocks } from "@/components/codex/Blocks";
+import { Blocks, RuleBlocks } from "@/components/codex/Blocks";
+import { Original } from "./Original";
 import {
   coreRuleAnchor,
   fetchRuleChapter,
@@ -24,12 +25,12 @@ import {
 function apiHint(e: unknown, what: string): string {
   const status = e instanceof WikiApiError ? e.status : 0;
   if (status === 503) {
-    return `${what}没取到（503）：后端读不到核心规则产物。它是离线生成物 wiki/core-rules/sections/*.md，容器化部署要确认 wiki/ 只读卷挂上了。`;
+    return `${what}暂不可用（503），请检查核心规则资料是否已加载。`;
   }
   if (status === 404) {
     return `${what}没取到（404）：后端查无此章节。`;
   }
-  return `${what}没取到（${e instanceof Error ? e.message : String(e)}）。`;
+  return `${what}加载失败，请稍后重试。`;
 }
 
 /**
@@ -149,7 +150,7 @@ export function CoreRulesBrowser({
       {/* 这一页的口径必须写在明面上：正文是官方中文，但它来自 PDF 文本层直提，
           判定以英文为准。折叠里就是对应的英文原文，一节一个 */}
       <p className="mb-3 font-mono text-[11px] text-[#5c6f6a]">
-        正文为 GW 官方简体中文（11 版），由官方 PDF 文本层直提，表格与版式会有失真；
+        正文为官方简体中文（11 版），由官方文档文本层直提，表格与版式会有失真；
         每节可展开对照官方英文原文，判定规则以英文原文为准。
       </p>
 
@@ -180,9 +181,6 @@ export function CoreRulesBrowser({
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13.5px] text-bone">
                         {c.nameZh}
-                      </span>
-                      <span className="block truncate font-cond text-[11px] tracking-[1px] text-[#6f827c] uppercase">
-                        {c.nameEn}
                       </span>
                     </span>
                     <span className="flex-none font-mono text-[10.5px] text-[#5c6f6a]">
@@ -219,9 +217,7 @@ export function CoreRulesBrowser({
                 <span className="font-cond text-[15px] font-bold tracking-[2px] text-white uppercase [text-shadow:0_1px_2px_#000]">
                   {chapter.nameZh}
                 </span>
-                <span className="font-cond text-[12.5px] tracking-[1px] text-[#cfe3e8] uppercase">
-                  {chapter.nameEn}
-                </span>
+                <Original label="查看章节原名">{chapter.nameEn}</Original>
                 <span className="ml-auto font-cond text-[12px] tracking-[1px] text-[#e8ddd0]">
                   {chapter.sections.length} 节
                 </span>
@@ -230,7 +226,11 @@ export function CoreRulesBrowser({
               {/* 导语（含诚实披露），必须显示 */}
               {chapter.intro.length > 0 ? (
                 <div className="border-b border-panel-line px-3.5 py-2">
-                  <Blocks blocks={chapter.intro} />
+                  <Blocks blocks={chapter.intro.map((block) => {
+                    if (block.t !== "p") return block;
+                    return { ...block, inline: block.inline.map((span) => span.t === "text"
+                      ? { ...span, s: span.s.replace(`（${chapter.nameEn}）`, "") } : span) };
+                  })} />
                 </div>
               ) : null}
 
@@ -265,7 +265,7 @@ export function CoreRulesBrowser({
                     <h3 className="mb-1 border-b border-[#1d3238] pb-1 font-cond text-[13.5px] tracking-[2px] text-sage uppercase">
                       {s.title}
                     </h3>
-                    <Blocks blocks={s.blocks} />
+                    <RuleBlocks blocks={s.blocks} />
                   </section>
                 ))}
               </div>
