@@ -46,7 +46,9 @@ def database(tmp_path):
     return path
 
 
-@pytest.mark.parametrize('question', ['钛帝国的团策都有什么', '钛帝国有哪些分遣队？', '请列出钛帝国的分队规则。',
+@pytest.mark.parametrize('question', ['钛帝国有哪些团策', '钛帝国的团策都有什么', '钛帝国有哪些分遣队？', '请列出钛帝国的分队规则。',
+                                      'List all detachments for the T’au Empire.', 'Which detachments can Tau take?',
+                                      'How many detachments does the T’au Empire have?', 'T’au Empire detachment rules',
                                       'TAU的团策清单', 'T’au Empire有几个分队？', '钛帝国分队有哪些'])
 def test_matched_list_uses_dated_parents_and_all_named_rules(database, question):
     answer, text = detachment_answer(question, database)
@@ -59,6 +61,9 @@ def test_matched_list_uses_dated_parents_and_all_named_rules(database, question)
 
 
 @pytest.mark.parametrize('question', ['钛帝国有多少单位？', '钛帝国的团策怎么用？', '钛帝国有哪些战略？',
+                                      'Which Orks detachment is best?', 'List T’au and Orks detachments',
+                                      'What are the 10th edition Tau detachments?', 'Kroot Hunting Pack detachment rules',
+                                      'List detachments for Orks and their enhancements', 'Space Wolves vs Orks detachments',
                                       '钛帝国和兽人的分队有哪些', '钛帝国第10版有哪些团策', '星火核心队的团策是什么',
                                       '钛帝国有哪些团策和强化？', '钛帝国的团策都有什么，哪些适合我？', '钛帝国登舰作战有哪些分队'])
 def test_unrelated_or_mixed_requests_do_not_use_list_route(database, question):
@@ -74,6 +79,22 @@ def test_ambiguous_or_wrong_identity_links_cannot_supply_rules(database):
     assert '野战专精' not in text and '狩猎本能' not in text and len(answer.cites) == 1
 
 
+@pytest.mark.parametrize('field', ['name_en', 'id', 'faction', 'materialize'])
+def test_parent_link_requires_complete_identity(database, field):
+    with sqlite3.connect(database) as conn:
+        link = json.loads(conn.execute('SELECT effect_dsl_json FROM abilities').fetchone()[0])
+        link[field] = 'other'
+        conn.execute('UPDATE abilities SET effect_dsl_json=?', (json.dumps(link),))
+    answer, text = detachment_answer('钛帝国有哪些团策', database)
+    assert answer.degraded and '野战专精' not in text and '狩猎本能' in text
+
+
+@pytest.mark.parametrize('question', ['Orks detachments', '兽人有哪些分遣队', 'What are the Orks detachments?'])
+def test_other_factions_use_their_own_rules(database, question):
+    answer, text = detachment_answer(question, database)
+    assert answer.cites[0].url.endswith('/orks') and '错阵营' in text and '狩猎本能' not in text
+
+
 def test_old_or_unverified_catalogue_cannot_assert_zero(database):
     with sqlite3.connect(database) as conn:
         conn.execute("UPDATE official_mfm_points SET source_sha256=NULL")
@@ -85,6 +106,7 @@ def test_chapter_does_not_inherit_other_lists(database):
     chapter, text = detachment_answer('黑色圣堂有哪些团策', database)
     assert 'Righteous Crusaders' in text and 'Gladius' not in text
     assert chapter.cites[0].url.endswith('/black-templars')
+    assert detachment_answer('List Black Templars detachments', database)[1] == text
     general, text = detachment_answer('星际战士有哪些团策', database)
     assert 'Gladius Task Force' in text and 'Crusaders' not in text
     assert general.cites[0].url.endswith('/space-marines')

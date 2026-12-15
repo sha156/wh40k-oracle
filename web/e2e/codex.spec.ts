@@ -20,6 +20,11 @@ test("图鉴：选单位出兵牌，中英切换保留数值", async ({ page }) 
   await expect(table.getByRole("columnheader", { name: "射击技巧" })).toBeVisible();
   await expect(page.getByText("Broadside Battlesuits", { exact: true })).not.toBeVisible();
   const firstRange = await table.locator("tbody tr:first-child td:nth-child(2)").innerText();
+  const ability = page.getByText("参考译文 · 查看技能原文").first();
+  await expect(ability).toBeVisible();
+  await ability.click();
+  await expect(page.locator("details[open]").first()).toContainText("Advanced Armour");
+  await ability.click();
   await page.getByText("查看原名、关键词与来源原文").click();
   await expect(page.locator("details[open]").getByText(/Broadside Battlesuits/).first()).toBeVisible();
   // 中文模式下武器名是中文（不是英文原名）

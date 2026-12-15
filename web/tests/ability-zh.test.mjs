@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { chineseAbility } from "../src/lib/ability-zh.ts";
+import { normalizeKeywords, validate } from "../scripts/ability-validation.mjs";
 
 const anvil = "While this model is leading a unit, each time a model in that unit makes a melee attack, you can re-roll the Wound roll.";
 const pyroclasts = "While an enemy unit is within Engagement Range of this model, halve the Objective Control characteristic of models in that enemy unit.";
@@ -45,4 +46,24 @@ test("Command phase timing is specific to each ability", () => {
   assert.match(chineseAbility("Self Repair", end).description, /指挥阶段结束/);
   assert.match(chineseAbility("Grot Riggers", start).description, /指挥阶段开始/);
   assert.equal(chineseAbility("Grot Riggers", end), null);
+});
+
+test("the gate keeps thresholds, repeated dice, signs, distances and ranges intact", () => {
+  const check = text => validate("Test", '2D6+1, -1, 3+, 6 inches, 12“, D3, D3, 2-4', "测试", text);
+  const translated = "测试 2D6+1，−1，3+，6寸，12英寸，D3，D3，2–4";
+  assert.equal(check(translated), null);
+  for (const [before, after] of [["2D6+1", "D6+1"], ["−1", "+1"], ["3+", "3"], ["6寸", "6"], ["D3，", ""], ["2–4", "2–5"]]) {
+    assert.match(check(translated.replace(before, after)), /expected/);
+  }
+});
+
+test("bracketed keywords use the site label and preserve parameters and unknown terms", () => {
+  const terms = new Map([["SUSTAINED HITS", "连击"], ["LETHAL HITS", "致命一击"]]);
+  const unknown = new Set();
+  assert.equal(normalizeKeywords("[SUSTAINED HITS 1] [LETHAL HITS] [ANTI]", "【持续命中 1】[致命命中][反制]", terms, unknown),
+    "【连击1】【致命一击】[反制]");
+  assert.deepEqual([...unknown], ["ANTI → 反制"]);
+  assert.throws(() => normalizeKeywords("[SUSTAINED HITS 1]", "[连击2]", terms, unknown));
+  assert.equal(chineseAbility("Deadly Demise D6", "").description, "");
+  assert.equal(chineseAbility("Deadly Demise D6", "官方中文"), null);
 });

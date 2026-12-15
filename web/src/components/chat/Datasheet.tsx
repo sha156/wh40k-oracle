@@ -1,6 +1,6 @@
 import type { Ability, EntityCard, WeaponRow } from "@/lib/answer";
 import { chineseAbility } from "@/lib/ability-zh";
-import { chineseTerm, hasChinese, keywordLabels, localKeyword, localLoadout, sourceNotice, statLabels } from "@/lib/codex-zh";
+import { chineseTerm, keywordLabels, localComposition, localKeyword, localLoadout, sourceNotice, statLabels, unitLabel } from "@/lib/codex-zh";
 import { LocalText, Original } from "../codex/Original";
 import { KeywordChip, KeywordList } from "../ui/KeywordChip";
 import { KwBar } from "../ui/KwBar";
@@ -37,7 +37,7 @@ function WeaponTable({ caption, skillHead, rows, original }: WeaponTableProps) {
             {rows.map((w, index) => (
               <tr key={`${w.name}-${index}`} className={w.hot ? "hot" : undefined}>
                 <td>
-                  <LocalText original={original} text={w.name} subject={`武器 ${index + 1} `} />
+                  {original ? w.name : chineseTerm(w.name) ?? w.name}
                   {/* 词条逐条可悬停查官方解释；查不到真源的那条退成纯文本（KeywordChip 内判） */}
                   {w.kw && w.kw.length > 0 ? (
                     <KeywordList items={original ? w.kw : w.kw.map(localKeyword)} className="kw" />
@@ -88,33 +88,26 @@ function AbilityBody({ ability }: { ability: Ability }) {
   );
 }
 
-function AbilityRow({ ability, original, index }: { ability: Ability; original: boolean; index: number }) {
-  const translated = !original && !hasChinese(ability.text)
-    ? chineseAbility(ability.name, ability.text ?? "") : null;
-  const source = <><b>{ability.name}</b>{ability.text ? <>：<AbilityBody ability={ability} /></> : null}</>;
-  const needsBody = !!ability.text && !hasChinese(ability.text);
-  const needsName = !hasChinese(ability.name);
-  return (
-    <div className="border-b border-dotted border-[#c2c6b8] py-[7px] text-[12.8px] leading-[1.55] text-[#23261f] last:border-b-0">
+function AbilityRow({ ability, original }: { ability: Ability; original: boolean }) {
+  const translated = original ? null : chineseAbility(ability.name, ability.text ?? "");
+  const source = (
+    <>
       {ability.tag ? (
         <span className="mr-[6px] inline-block bg-gw-red/12 px-[5px] py-px font-cond text-[10.5px] font-bold tracking-[1.2px] text-gw-red uppercase">
           {ability.tag}
         </span>
       ) : null}
-      {original || (!needsName && !needsBody) ? source : translated ? (
+      <b>{ability.name}</b>{ability.text ? <>：<AbilityBody ability={ability} /></> : null}
+    </>
+  );
+  return (
+    <div className="border-b border-dotted border-[#c2c6b8] py-[7px] text-[12.8px] leading-[1.55] text-[#23261f] last:border-b-0">
+      {translated ? (
         <>
-          <b>{translated.name}</b>：{translated.description}
+          <b>{translated.name}</b>{translated.description && `：${translated.description}`}
           <Original label="参考译文 · 查看技能原文">{source}</Original>
         </>
-      ) : (
-        <>
-          <b>{needsName ? `技能 ${index + 1}` : ability.name}</b>
-          {ability.text && !needsBody ? <>：<AbilityBody ability={ability} /></> : null}
-          <Original label={needsBody ? "暂无中文译文，查看技能原文" : "暂无中文译名，查看技能原名"}>
-            {needsBody ? source : ability.name}
-          </Original>
-        </>
-      )}
+      ) : source}
     </div>
   );
 }
@@ -132,7 +125,7 @@ export function Datasheet({ card, primaryEn = false, showBadge = true }: Datashe
   const faction = chineseTerm(factionName) ?? "暂无中文译名";
   const standardSource = card.src === `L3 结构库 · ${factionName}`;
   const notice = primaryEn ? "" : sourceNotice(card.src);
-  const keywords = (text: string) => primaryEn ? text : keywordLabels(text, card.nameEn, card.nameZh);
+  const keywords = (text: string) => primaryEn ? text : keywordLabels(text, card.nameEn, unitLabel(card));
   return (
     // @container：内部双栏/单栏按「容器」宽度切换（图鉴详情栏 ~740px 单栏免横滑，
     // 聊天页 ~1060px 双栏），不看视口
@@ -142,7 +135,7 @@ export function Datasheet({ card, primaryEn = false, showBadge = true }: Datashe
       <div className="relative overflow-hidden bg-[linear-gradient(100deg,var(--color-tau-ban)_0%,#10424d_55%,var(--color-dark)_100%)] px-[18px] pt-3 pb-2.5 text-[#fefefe] after:pointer-events-none after:absolute after:inset-0 after:bg-[repeating-linear-gradient(115deg,rgba(255,255,255,.03)_0_2px,transparent_2px_6px)] after:content-[''] max-tablet:px-3 max-tablet:pt-2.5 max-tablet:pb-2">
         <div className="flex flex-wrap items-baseline gap-3">
           <span className="font-body text-[24px] font-extrabold tracking-[2px] [text-shadow:0_1px_3px_rgba(0,0,0,.5)] max-tablet:text-[19px]">
-            {primaryEn ? card.nameEn : hasChinese(card.nameZh) ? card.nameZh : "单位暂无中文译名"}
+            {primaryEn ? card.nameEn : unitLabel(card)}
           </span>
           {card.role ? (
             <span className="border border-bone/25 px-2 py-px font-cond text-[11px] tracking-[1.5px] text-[#bcd6d4] uppercase">
@@ -177,7 +170,7 @@ export function Datasheet({ card, primaryEn = false, showBadge = true }: Datashe
             <div className="mt-3">
               <SectionTitle>技能</SectionTitle>
               {card.abilities.map((a, i) => (
-                <AbilityRow key={`${a.name}-${i}`} ability={a} original={primaryEn} index={i} />
+                <AbilityRow key={`${a.name}-${i}`} ability={a} original={primaryEn} />
               ))}
             </div>
           ) : null}
@@ -209,7 +202,7 @@ export function Datasheet({ card, primaryEn = false, showBadge = true }: Datashe
           <SectionTitle>单位构成</SectionTitle>
           {card.composition.map((line, i) => (
             <p key={i} className="py-[3px] text-[12.5px] text-[#3a3e34]">
-              <Rich text={line} numClass="font-cond font-bold" />
+              <Rich text={primaryEn ? line : localComposition(line)} numClass="font-cond font-bold" />
             </p>
           ))}
 

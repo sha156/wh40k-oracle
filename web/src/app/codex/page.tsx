@@ -11,7 +11,7 @@ import { DetachmentBrowser } from "@/components/codex/DetachmentBrowser";
 import { KeywordIndex } from "@/components/codex/KeywordIndex";
 import { OfficialPoints } from "@/components/codex/OfficialPoints";
 import type { EntityCard } from "@/lib/answer";
-import { chineseTerm, hasChinese } from "@/lib/codex-zh";
+import { chineseTerm, hasChinese, unitLabel } from "@/lib/codex-zh";
 import {
   fetchFactions,
   fetchUnitCard,
@@ -174,7 +174,7 @@ export default function CodexPage() {
     return units.filter(
       (u) =>
         u.nameEn.toLowerCase().includes(q) ||
-        (u.nameZh ?? "").toLowerCase().includes(q),
+        unitLabel(u).toLowerCase().includes(q),
     );
   }, [units, query]);
 
@@ -291,7 +291,7 @@ export default function CodexPage() {
                       >
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[13.5px] text-bone">
-                            {lang === "en" ? u.nameEn : hasChinese(u.nameZh) ? u.nameZh : `暂无译名 · ${u.id}`}
+                            {lang === "en" ? u.nameEn : unitLabel(u)}
                           </span>
                         </span>
                         {u.legacy ? (

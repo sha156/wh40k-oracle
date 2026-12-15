@@ -9,6 +9,7 @@ import sqlite3
 import unicodedata
 
 from db_compile.lifecycle import Lifecycle, read_only
+from db_compile.mfm import MFM_SLUG_TO_FACTION
 from engines.roster.black_library import _FACTIONS
 from engines.roster.official import catalogue
 from web_api.codex import _FACTION_ZH
@@ -16,15 +17,24 @@ from web_api.contract import Answer, CalcStep, Cite, TraceStep, Verdict
 from web_api.richtext import to_richtext
 
 
-_CATEGORY = r"(?:团策|團策|分(?:遣)?队(?:规则)?|分队团策|支队(?:规则)?|detachments?(?:rules?)?)"
+_CATEGORY = r"(?:团策|團策|分(?:遣)?队(?:规则|团策)?|支队(?:规则)?|detachments?(?:rules?)?)"
 _LIST = r"(?:都?有(?:哪些|什么|几个|多少(?:个|条|种)?|哪几(?:个|条|种))|分别是(?:什么|哪些)|是什么|有哪些|清单|列表|一览)"
 _REQUEST = re.compile(
     rf"(?:请问|请|帮我|给我)?(?:列出|列举|列一下|介绍一下|看看|查一下|说一下|列出一下)?"
     rf"(?P<faction>.{{1,50}}?)(?:的)?(?:目前|现在|当前|第?11版|匹配对战)?"
     rf"(?:{_CATEGORY}(?:{_LIST})?|{_LIST}{_CATEGORY})(?:呢|吗|吧)?[?。!]*"
 )
-_CHAPTERS = {"黑色圣堂": "black-templars", "圣血天使": "blood-angels", "黑暗天使": "dark-angels",
-             "死亡守望": "deathwatch", "太空野狼": "space-wolves", "星际战士": "space-marines"}
+_EN_LIST = r"(?:all )?(?:the )?(?:current )?(?:matched[ -]play )?detachments?(?: rules?)?"
+_EN_REQUESTS = [
+    re.compile(pattern) for pattern in (
+        rf"(?:please )?(?:list |show (?:me )?|what are |which are )?{_EN_LIST} (?:available )?(?:for|of|to) (?:the )?(.+)",
+        rf"(?:please )?(?:list |show (?:me )?|what are )?(?:all )?(?:the )?(.+?) {_EN_LIST}(?: list)?",
+        rf"(?:what|which|how many) {_EN_LIST} (?:do|does|can) (?:the )?(.+?) (?:have|use|take|choose from)",
+    )
+]
+_PUBLICATIONS = {"黑色圣堂": "black-templars", "圣血天使": "blood-angels", "黑暗天使": "dark-angels",
+                 "暗黑天使": "dark-angels", "死亡守望": "deathwatch", "太空野狼": "space-wolves",
+                 "星际战士": "space-marines", "泰坦军团": "titan-legions", "混沌泰坦军团": "chaos-titan-legions"}
 _TAU_LABELS = {
     "ADVANCED ACQUISITION CADRE": "先攻抢占核心队", "AUXILIARY CADRE": "辅助核心队",
     "EXPERIMENTAL PROTOTYPE CADRE": "原型系统测试核心队", "KAUYON": "考雍",
@@ -37,14 +47,15 @@ def _key(text):
 
 
 def _subject(conn, text):
-    if text in _CHAPTERS:
-        return "SM", text, _CHAPTERS[text]
+    for label, slug in _PUBLICATIONS.items():
+        if text in (label, slug.replace("-", "")):
+            return MFM_SLUG_TO_FACTION[slug], label, slug
     matches = []
     for faction, english in conn.execute("SELECT id,name FROM factions"):
         label = _FACTION_ZH.get(faction, english)
         aliases = _FACTIONS.get(faction, ()) if faction != "SM" else ()
         if text in {_key(name) for name in (faction, english, label, *aliases)}:
-            matches.append((faction, label, _CHAPTERS.get(label)))
+            matches.append((faction, label, _PUBLICATIONS.get(label)))
     return matches[0] if len(matches) == 1 else None
 
 
@@ -123,13 +134,25 @@ def _render(publication, faction_name, rules):
     return answer, "\n".join([lede, *lines])
 
 
+def _requested_faction(question):
+    if len(question) > 150:
+        return None
+    text = " ".join(unicodedata.normalize("NFKC", question).casefold().split()).rstrip("?!.。")
+    for pattern in _EN_REQUESTS:
+        if match := pattern.fullmatch(text):
+            return _key(match[1])
+    if match := _REQUEST.fullmatch(_key(text)):
+        return match["faction"]
+    return None
+
+
 def detachment_answer(question, db_path):
-    match = _REQUEST.fullmatch(_key(question)) if len(question) <= 150 else None
-    if not match or not db_path.is_file():
+    requested = _requested_faction(question)
+    if not requested or not db_path.is_file():
         return None
     try:
         with closing(read_only(db_path)) as conn:
-            subject = _subject(conn, match["faction"])
+            subject = _subject(conn, requested)
             if not subject:
                 return None
             faction, label, slug = subject

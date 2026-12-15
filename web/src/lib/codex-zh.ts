@@ -1,4 +1,4 @@
-import type { KeywordRef } from "./answer";
+import type { KeywordRef, RichText } from "./answer";
 
 // 《核心规则》02.02、02.04。只替换标签，保留属性值和骰式。
 export const statLabels: Record<string, string> = {
@@ -43,6 +43,26 @@ const terms: Record<string, string> = {
   "tech-priest": "技术神甫", "land raider": "兰德掠袭者", "chapter master": "战团长",
   "command squad": "指挥小队", chaplain: "牧师", librarian: "智库员", lieutenant: "副官",
   "death company": "死亡连", inquisitor: "审判官", "daemon prince": "恶魔王子",
+  "rukkatrukk squigbuggy": "跳跳送餐车", "twin boltgun": "双联爆弹枪", "hand flamer": "手持喷火器",
+  "sword brother": "剑卫兄弟", neophytes: "新兵", initiates: "初阶战士",
+  "wolf guard headtakers": "狼卫猎首者", "hunting wolves": "猎狼", "tidewall defence platform": "潮墙防御平台",
+  slugga: "突突手枪", "runtherd's toolz": "矮精监军的工具", "big shoota": "大突突枪",
+  "kannon - frag": "大炮（破片）", "kannon - shell": "大炮（炮弹）", killkannon: "杀戮大炮",
+  lobba: "抛射炮", "zzap gun": "电击炮", "crushin' bulk": "碾压车身", "grabbin' klaw": "抓钩爪",
+  "wreckin' ball": "破坏球", "guardian spear": "守护长矛", boltgun: "爆弹枪", "gun stock": "枪托",
+  "verutum lance": "猎手长枪", "adrathic combi-destructor": "阿德拉斯复合毁灭枪",
+  "solarite power gauntlet": "耀日动力拳套", "sentinel blade": "哨戒之刃", flamer: "喷火器",
+  "adrathic devastator": "阿德拉斯毁灭炮", "arachnus volley cannon": "阿拉克努斯齐射炮",
+  "lastrum bolt cannon": "拉斯特鲁姆爆弹炮", "twin corvae las-pulser": "双联科尔维激光脉冲炮",
+  "solarite power lance": "耀日动力长枪", "executioner greatblade": "处刑者巨剑",
+  "infernus firepike": "炼狱火矛", "lastrum storm bolter": "拉斯特鲁姆风暴爆弹枪",
+  "solarite power talon": "耀日动力爪", "arachnus blaze carronade": "阿拉克努斯烈焰短炮",
+  "twin lastrum bolt cannon": "双联拉斯特鲁姆爆弹炮", "twin neutronium cascade projectors": "双联中子级联投射器",
+  "armoured hull": "装甲车体", "kinetic destroyer": "动能毁灭者手枪", "tarsus buckler": "塔尔苏斯圆盾",
+  frame: "机体", mobile: "机动", phobos: "潜袭型", gravis: "重型", "cult mechanicus": "机械教派",
+  "fire warrior": "火战士", crisis: "危机", ghostkeel: "幽灵鳍", riptide: "激流", stealth: "隐形",
+  "shield-captain": "盾卫连长", "anathema psykana": "灵能克星", "dawneagle jetbike": "黎明之鹰喷气摩托",
+  "beast snagga": "猎兽小子", "warboss": "战争头目", "mega armour": "重型装甲", grots: "矮精",
 };
 
 export function hasChinese(text?: string | null): boolean {
@@ -53,6 +73,17 @@ export function chineseTerm(text: string): string | undefined {
   if (hasChinese(text)) return text;
   const key = text.trim().toLowerCase().replaceAll("’", "'");
   return Object.hasOwn(terms, key) ? terms[key] : undefined;
+}
+
+export function unitLabel(unit: { nameEn: string; nameZh: string | null }) {
+  return hasChinese(unit.nameZh) ? unit.nameZh! : chineseTerm(unit.nameEn) ?? unit.nameEn;
+}
+
+export function localComposition(line: RichText): RichText {
+  return line.map(part => part.t === "text" ? {
+    ...part,
+    s: part.s.replace(/\b[a-z]+(?: [a-z]+)*\b/gi, word => chineseTerm(word) ?? word),
+  } : part);
 }
 
 export function keywordLabels(text: string, nameEn: string, nameZh: string) {

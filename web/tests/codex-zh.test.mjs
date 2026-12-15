@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chineseTerm, keywordLabels, localKeyword, localLoadout, sourceNotice, statLabels } from "../src/lib/codex-zh.ts";
+import { chineseTerm, keywordLabels, localComposition, localKeyword, localLoadout, sourceNotice, statLabels, unitLabel } from "../src/lib/codex-zh.ts";
 
 test("Codex maps exact faction, role and keyword labels, including the unit's own name", () => {
   assert.equal(chineseTerm("Space Marines"), "星际战士");
@@ -32,4 +32,16 @@ test("source limits stay explicit and unfamiliar notices use the verbatim fallba
 
 test("only known Chinese equipment names lose the API's residual plural suffix", () => {
   assert.equal(localLoadout("本模型装备：2 导弹仓s；2 other items。", ["导弹仓"]), "本模型装备：2 导弹仓；2 other items。");
+});
+
+test("unit, equipment and composition use exact labels while preserving published names and numbers", () => {
+  const unit = { nameEn: "Rukkatrukk Squigbuggy", nameZh: null };
+  assert.equal(unitLabel(unit), "跳跳送餐车");
+  assert.equal(unitLabel({ ...unit, nameZh: "已收录的译名" }), "已收录的译名");
+  assert.equal(chineseTerm("Twin boltgun"), "双联爆弹枪");
+  assert.equal(chineseTerm("Hand flamer"), "手持喷火器");
+  const count = Object.freeze({ t: "num", s: "3" });
+  const line = localComposition([count, { t: "text", s: " Wolf Guard Headtakers — " }]);
+  assert.equal(line[0], count);
+  assert.equal(line[1].s, " 狼卫猎首者 — ");
 });
