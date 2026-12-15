@@ -98,8 +98,35 @@ def staged_wiki():
     return Path(path) if path else None
 
 
+@pytest.fixture(scope="module")
+def ledger_url(database):
+    with closing(sqlite3.connect(database)) as conn:
+        receipt, = conn.execute(
+            "SELECT DISTINCT source_url,source_sha256,fetched_at FROM official_mfm_points "
+            "WHERE faction_slug='adeptus-custodes' AND kind='unit'"
+        )
+    assert receipt in prices.REVIEWED_LEDGERS
+    return receipt[0]
+
+
+def test_localized_heading_rejects_mixed_reviewed_receipts(database):
+    with closing(sqlite3.connect(database)) as conn:
+        conn.row_factory = sqlite3.Row
+        ledger = [dict(row) for row in conn.execute(
+            "SELECT * FROM official_mfm_points WHERE faction_slug='adeptus-custodes' ORDER BY ordinal"
+        ) if row["unit_name"] in prices.HEADINGS.values() and row["kind"] == "unit"]
+        title = "禁军卫士兄弟会"
+        assert prices.localized_rows(conn, ledger, title)
+        alternative = next(item for item in prices.REVIEWED_LEDGERS if item[0] != ledger[0]["source_url"])
+        ledger[0].update(source_url=alternative[0], source_sha256=alternative[1], fetched_at=alternative[2])
+        assert not prices.localized_rows(conn, ledger, title)
+        for row in ledger:
+            row["source_url"] = alternative[0]
+        assert not prices.localized_rows(conn, ledger, title)
+
+
 @pytest.mark.parametrize("title", prices.HEADINGS)
-def test_localized_heading_matches_reviewed_identity(database, tmp_path, schedules, title, staged_wiki):
+def test_localized_heading_matches_reviewed_identity(database, tmp_path, schedules, title, staged_wiki, ledger_url):
     resolver = EntityResolver(db_path=database, terms_path=tmp_path / "terms.json")
     expected = schedules[title]
     english = prices.HEADINGS[title]
@@ -141,7 +168,7 @@ def test_localized_heading_matches_reviewed_identity(database, tmp_path, schedul
         for _, tier, models, cost in expected:
             assert any(title in fact and tier in fact and models in fact and f"官方点数 {cost}" in fact for fact in facts)
         cites = _derive_cites(AgentResult(answer="", intent="查", tool_calls=[name]), trace, question=f"{title}多少分？")
-        assert {cite.url for cite in cites} == {prices.EN_URL, prices.ZH_URL}
+        assert {cite.url for cite in cites} == {ledger_url, prices.ZH_URL}
         assert any(cite.term == title and cite.section == "中文点数表名称" for cite in cites)
 
 
@@ -153,7 +180,7 @@ def test_localized_heading_matches_reviewed_identity(database, tmp_path, schedul
     ("Custodian Guard Sodality points?", False),
     ("Custodian Guard Sodality cost and abilities?", True),
 ])
-def test_localized_guard_preview_scope_through_chat(database, tmp_path, tool, question, preview, staged_wiki):
+def test_localized_guard_preview_scope_through_chat(database, tmp_path, tool, question, preview, staged_wiki, ledger_url):
     title = "Custodian Guard Sodality" if question.isascii() else "禁军卫士兄弟会"
     resolver = EntityResolver(db_path=database, terms_path=tmp_path / "terms.json")
     lookups = {
@@ -176,7 +203,7 @@ def test_localized_guard_preview_scope_through_chat(database, tmp_path, tool, qu
             answer = format_answer(question, response, trace)
             assert ("官方预览" in answer.model_dump_json()) == preview
             assert any(cite.url == url for cite in answer.cites) == preview
-            assert any(cite.url == prices.EN_URL for cite in answer.cites)
+            assert any(cite.url == ledger_url for cite in answer.cites)
             if not preview:
                 assert answer.entity_card is None and "Guardian Spear" not in answer.model_dump_json()
         return
@@ -185,7 +212,7 @@ def test_localized_guard_preview_scope_through_chat(database, tmp_path, tool, qu
     assert result.degraded and "官方点数" in result.answer
     assert ("官方预览" in result.answer) == (source in result.sources) == preview
     answer = format_answer(question, result, trace)
-    urls = {prices.EN_URL} if question.isascii() else {prices.EN_URL, prices.ZH_URL}
+    urls = {ledger_url} if question.isascii() else {ledger_url, prices.ZH_URL}
     assert {cite.url for cite in answer.cites} == urls | ({source["url"]} if preview else set())
     assert ("官方预览" in answer.model_dump_json()) == preview
 
