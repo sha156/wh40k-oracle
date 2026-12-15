@@ -106,6 +106,45 @@ def test_plan_configuration_round_trips_and_rejects_relative_paths(tmp_path):
         authority.config_from_plan(plan)
 
 
+@pytest.mark.parametrize("nested", [False, True], ids=["flat", "nested"])
+@pytest.mark.parametrize("change", ["modify", "delete", "add"])
+def test_final_check_binds_rule_receipts_and_membership(tmp_path, monkeypatch, nested, change):
+    from db_compile import mfm, mfm_source, mfm_sync
+    from tests.test_mfm_sync import card, source_card
+
+    cfg, _ = minimal_authority(tmp_path)
+    pages = {
+        "en": '<a href="/en/orks"></a><a href="/en/core-rules"></a><a href="/en/update-log"></a>',
+        "orks": source_card(card("GRETCHIN", 45)),
+        "core-rules": "<h1>Core Rules</h1>",
+        "update-log": "<h1>Update Log</h1>",
+    }
+    monkeypatch.setattr(mfm, "_fetch", lambda url: pages[url.rsplit("/", 1)[-1]])
+    raw = tmp_path / "capture"
+    snapshot = mfm_sync.fetch_snapshot(raw)
+    root, = raw.iterdir()
+    rules = root / "rules_pages"
+    if not nested:
+        for page in rules.iterdir():
+            page.rename(root / page.name)
+        rules.rmdir()
+    cfg.mfm_json.write_bytes(rm.bundle_bytes({"source_snapshot": snapshot}))
+    plan = authority.make_plan(cfg, retention=None, current_snapshot=root)
+    authority._check_inputs(cfg, plan)
+    assert mfm_source.load_snapshot(root) == snapshot
+    if not nested:
+        assert plan["trees"][str(root.resolve())]["pattern"] == "*"
+    if change == "modify":
+        mfm_source.page_path(root, "core-rules").write_bytes(b"changed")
+    elif change == "delete":
+        mfm_source.page_path(root, "update-log").unlink()
+    else:
+        rules.mkdir(exist_ok=True)
+        (rules / "extra.html").write_bytes(b"new")
+    with pytest.raises(ValueError, match="fingerprint changed|membership"):
+        authority._check_inputs(cfg, plan)
+
+
 def test_december_snapshot_cannot_run_as_generic_plan(tmp_path, monkeypatch):
     from db_compile import f5_release
 
