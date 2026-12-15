@@ -347,6 +347,14 @@ def test_actual_alias_identities_only_change_for_reviewed_cases(retirement_asset
     # Post-F3 also carries existing F12 overlaps. Their stored provenance
     # must keep every identity, rather than choosing the ordinary alias row.
     retired = load_retired_aliases(source)
+    with sqlite3.connect(source.resolve().as_uri() + '?mode=ro', uri=True) as conn:
+        shared = {}
+        collisions = {row[0] for row in conn.execute(
+            "SELECT alias FROM aliases WHERE lang='zh' GROUP BY alias HAVING count(distinct canonical_id)>1")}
+        for uid, zh, en, faction in conn.execute(
+                "SELECT id,name_zh,name_en,faction_id FROM units UNION "
+                "SELECT id,alias,name_en,faction_id FROM units JOIN aliases ON id=canonical_id WHERE lang='zh'"):
+            shared.setdefault((zh or '').strip(), {})[uid] = (en, faction)
     redirected = {}
     for name, cid in aliases.items():
         result = resolver.resolve(name)
@@ -361,6 +369,11 @@ def test_actual_alias_identities_only_change_for_reviewed_cases(retirement_asset
             assert result.confidence == "ambiguous" and result.canonical_id is None
             assert {resolver.resolve(candidate).canonical_id for candidate in result.candidates} == set(retired[name])
             assert cid in retired[name]
+            continue
+        names = shared.get(name.strip(), {})
+        if cid in names and (len({f for _, f in names.values()}) > 1 or name in collisions):
+            assert result.canonical_id is None and result.confidence == 'ambiguous'
+            assert set(result.candidates) == {f'{en} ({f})' for en, f in names.values()}
             continue
         assert result.confidence == "exact", (name, cid, result)
         if result.canonical_id != cid:

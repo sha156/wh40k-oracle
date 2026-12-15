@@ -20,6 +20,7 @@ from types import MappingProxyType
 from typing import Any, Callable, Dict, List, Optional
 
 from db_compile.calc_points import UnitPoints, calc_points as _calc_points_impl
+from agent.catalogue_tool import list_detachments
 from db_compile.entity_resolver import EntityResolver, _FACTION_QUALIFIED, load_unit_aliases
 from db_compile.lifecycle import Lifecycle, read_only
 from db_compile.tool_provenance import body_sources, citation, public_profile_preview, with_ledger_points_sources
@@ -377,6 +378,18 @@ def entity_resolver(name: str, resolver: Optional[EntityResolver] = None) -> Dic
             out["note"] = _RESOLVER_MISS_NOTE
     elif result.confidence == "fuzzy":
         out["note"] = _FUZZY_DECLARE_NOTE
+    if hasattr(r, 'resolve_candidates'):
+        identities = r.resolve_candidates(name)
+        if identities:
+            out['identities'] = [asdict(row) for row in identities]
+            if any(row.match == 'legacy' for row in identities):
+                if len(identities) > 1:
+                    out.update(canonical_id=None, name_en=None, confidence='ambiguous', suggestions=[],
+                               candidates=[f'{row.name_en} ({row.faction})' for row in identities],
+                               note=_RESOLVER_AMBIGUOUS_NOTE)
+                out['note'] = '旧译名，仅用于核对兵牌身份。' + out.get('note', '')
+                if out['confidence'] == 'none':
+                    out['suggestions'] = [f'{row.name_en} ({row.faction})' for row in identities]
     return out
 
 
@@ -720,7 +733,7 @@ def get_entity(
         return {"found": False, "page": None, "resolved_via": resolved,
                 "suggestions": list(resolved["suggestions"]),
                 "note": _RESOLVER_NEAR_MISS_NOTE + title_hint}
-    if resolved["confidence"] == "ambiguous" and not reviewed_ambiguity:
+    if resolved["confidence"] == "ambiguous" and not reviewed_ambiguity and not resolved.get("identities"):
         # Chinese aliases may themselves collapse same-named faction copies.
         # Expand those candidates before asking the model to re-query, so it
         # can choose a qualified identity rather than taking a hidden sibling.
@@ -1125,6 +1138,9 @@ def calc_points(
             official = None
         resolved = _resolve_for_points(str(query), resolver)
         canonical_id = (resolved or {}).get("canonical_id")
+        if canonical_id and resolved.get('confidence') == 'fuzzy':
+            resolved = {**resolved, 'suggestions': [resolved['name_en']]}
+            canonical_id = None
         # Exact price identity beats a fuzzy sibling or a partial canonical name
         # index. Equal prices across factions remain ambiguous. An unambiguous
         # exact canonical match keeps its existing valid ID/current-tier path.
@@ -1149,10 +1165,6 @@ def calc_points(
                     "resolved_via": {"canonical_id": canonical_id,
                                      "confidence": resolved.get("confidence")},
                 }
-                # 名字解析成功 ≠ 名字精确：模糊命中（拼错/简称）也会给出一个确定的点数，
-                # 不声明的话用户看不出这个数字属于另一个名字的单位。
-                if resolved.get("confidence") == "fuzzy":
-                    entry["note"] = (entry.get("note") or "") + _FUZZY_DECLARE_NOTE
                 # 名字解析成功 ≠ 名字无歧义：中文名索引是扁平表，四选一也会报 exact（#118）
                 if _attach_sibling_prices(entry, db_path, retry.unit_id):
                     entry["note"] = _POINTS_FACTION_NOTE
@@ -1217,9 +1229,14 @@ def _points_for_candidates(
     """`Helbrute (WE)` 形式的候选串 → 各自的 `候选名/阵营/点数`；一个都解析不到则返回空表。"""
     out: List[Dict[str, Any]] = []
     for cand in candidates:
-        cid = (_resolve_for_points(cand, resolver) or {}).get("canonical_id")
-        if not cid:
+        resolved = _resolve_for_points(cand, resolver) or {}
+        cid = resolved.get('canonical_id')
+        if not cid or resolved.get('confidence') != 'exact':
             continue
+        if not out:
+            siblings = _same_name_disclosure(db_path, cid)
+            if siblings and {row['candidate'] for row in siblings} == set(candidates):
+                return [{**row, 'is_the_one_answered_above': False} for row in siblings]
         r = _calc_points_impl(db_path, [cid])[0]
         out.append({"candidate": cand, "unit_id": r.unit_id,
                     "name_en": r.name_en, "points": r.points, "note": r.note,
@@ -1607,10 +1624,10 @@ def _resolve_unit(name: str, resolver: Optional[EntityResolver] = None) -> Dict[
     if cid is None:
         return {"ok": False, "reason": "not_found", "input": name,
                 "note": f"未解析到单位『{name}』（译名未收录或拼写不符），请换用更精确的名称"}
-    out = {"ok": True, "canonical_id": cid, "name_en": name_en, "confidence": conf}
     if conf == "fuzzy":
-        out["warning"] = f"『{name}』为模糊匹配到 {name_en}，若非此单位请用更精确的名称"
-    return out
+        return {'ok': False, 'reason': 'near_miss_only', 'input': name, 'suggestions': [name_en],
+                'note': f'「{name}」仅模糊匹配到 {name_en}，请确认兵牌后再模拟。'}
+    return {"ok": True, "canonical_id": cid, "name_en": name_en, "confidence": conf}
 
 
 def _report_to_dict(rep) -> Dict[str, Any]:
@@ -2019,6 +2036,7 @@ def archive_answer(title: str, content: str) -> Dict[str, Any]:
 # domain payloads consumed by their existing engines, not injection parameters.
 PUBLIC_TOOL_ARGUMENTS = MappingProxyType({
     "list_faction_units": frozenset({"faction", "offset", "limit"}),
+    "list_detachments": frozenset({"faction"}),
     "search_wiki": frozenset({"query"}),
     "get_entity": frozenset({"name_or_id", "include_historical"}),
     "get_keyword_definition": frozenset({"keyword"}),
@@ -2036,6 +2054,7 @@ PUBLIC_TOOL_ARGUMENTS = MappingProxyType({
 
 TOOL_SPECS: List[Dict[str, str]] = [
     {"name": "list_faction_units", "description": "阵营完整单位清单/兵牌数量：当前结构库总数、分页单位列表及官方 MFM 每页单位数；点数条目不等于已收录兵牌"},
+    {"name": "list_detachments", "description": "列举阵营的分队、分遣队、团策（Detachment），按官方 MFM 匹配对战表，另列本地目录差异"},
     {"name": "search_wiki", "description": "LLM Wiki Query：先查 index.md 定位，再全文检索"},
     {"name": "get_entity", "description": "读实体页（自动实体解析）"},
     {"name": "get_keyword_definition", "description": "USR/核心概念定义"},
@@ -2054,6 +2073,7 @@ TOOL_SPECS: List[Dict[str, str]] = [
 
 TOOLS: Dict[str, Callable[..., Dict[str, Any]]] = {
     "list_faction_units": list_faction_units,
+    "list_detachments": list_detachments,
     "search_wiki": search_wiki,
     "get_entity": get_entity,
     "get_keyword_definition": get_keyword_definition,

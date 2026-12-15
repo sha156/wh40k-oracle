@@ -343,7 +343,7 @@ class TestEmptyFinalContent:
 class TestZeroToolAnswerGate:
     """P0-1 零工具直答门控：查/判/算 类问题不许一次工具都不调就凭记忆作答。"""
 
-    def test_zero_tool_final_is_nudged_then_degrades_to_classic(self):
+    def test_unsupported_stat_is_rejected_even_after_nudge(self):
         # 模型两次都想零工具直答 → 一次纠偏无效 → 降级 classic 兜底。
         llm = ScriptedLLM("查", steps=[
             {"type": "final", "content": "莫塔里安的W为12。", "sources": [{"book": "核心书", "page": 189}]},
@@ -354,8 +354,8 @@ class TestZeroToolAnswerGate:
         result = loop.run("莫塔里安的W是多少？")
 
         assert result.degraded is True
-        assert result.tool_calls == ["rag_search"]  # 门控前零工具，降级后补 rag_search
-        assert "测试书" in result.answer  # 来自 classic 兜底段落，而非编造的 W12
+        assert 'W为12' not in result.chat_answer
+        assert all(source.get('page') != 189 for source in result.sources)
         # 纠偏消息确实注入过（第二次 next_step 能看到）
         assert any("先输出一个 tool_call" in str(m) for m in llm.next_step_calls[-1])
 
@@ -507,8 +507,7 @@ class TestAmbiguousIsNotEmpty:
         # LLM 确实见到过 ambiguous 候选（写回了 messages）
         assert any("candidates_preview" in str(m) for m in llm.next_step_calls[-1])
 
-    def test_get_datasheet_plain_not_found_still_degrades(self):
-        # 负向成对：普通查无此单位（无 reason）仍然立即降级 classic 兜底
+    def test_missing_datasheet_does_not_quote_another_unit(self):
         llm = ScriptedLLM("查", steps=[
             {"type": "tool_call", "tool": "get_datasheet", "args": {"name_or_id": "不存在"}},
         ])
@@ -518,8 +517,8 @@ class TestAmbiguousIsNotEmpty:
 
         result = loop.run("不存在单位的韧性？")
 
-        assert result.degraded is True
-        assert "rag_search" in result.tool_calls
+        assert '未解析' in result.chat_answer and '不存在' in result.chat_answer
+        assert '测试书' not in result.answer and not result.sources
 
     def test_get_entity_ambiguous_reaches_llm(self):
         llm = ScriptedLLM("查", steps=[
@@ -552,10 +551,10 @@ class TestAmbiguousIsNotEmpty:
 
         assert result.degraded is False
 
-    def test_entity_resolver_no_candidates_still_degrades(self):
-        # 负向成对：解析彻底失败（无 id 且无候选）仍降级
+    def test_entity_resolver_no_candidates_reaches_planner(self):
         llm = ScriptedLLM("查", steps=[
             {"type": "tool_call", "tool": "entity_resolver", "args": {"name": "乱码"}},
+            {"type": "final", "content": "请核对兵牌全名。"},
         ])
         tools = _fake_tools(entity_resolver=lambda name: {
             "canonical_id": None, "name_en": None,
@@ -564,7 +563,8 @@ class TestAmbiguousIsNotEmpty:
 
         result = loop.run("乱码是谁？")
 
-        assert result.degraded is True
+        assert not result.degraded and '请核对' in result.answer
+        assert result.tool_calls == ['entity_resolver']
 
     def test_later_empty_mapping_does_not_discard_verified_points(self):
         """A failed follow-up alias probe must not erase earlier numeric evidence."""
@@ -601,7 +601,7 @@ class TestAmbiguousIsNotEmpty:
         assert any("不得丢弃" in str(m) and "已查到" in str(m)
                    for m in llm.next_step_calls[-1])
 
-    def test_mapping_success_alone_does_not_suppress_honest_fallback(self):
+    def test_mapping_keeps_identity_without_asserting_a_price(self):
         """An ID mapping is not enough evidence to answer a rules or points question."""
         llm = ScriptedLLM("查", steps=[
             {"type": "tool_call", "tool": "entity_resolver", "args": {"name": "A"}},
@@ -617,7 +617,9 @@ class TestAmbiguousIsNotEmpty:
         result = AgentLoop(llm=llm, tools=tools).run("A 的未知版本当前多少分？")
 
         assert result.degraded is True
-        assert result.tool_calls == ["entity_resolver", "entity_resolver", "rag_search"]
+        assert result.tool_calls == ["entity_resolver", "entity_resolver"]
+        assert '已匹配 A' in result.answer and '未知版本' in result.answer
+        assert not result.sources
 
     def test_title_only_wiki_candidate_is_not_usable_rules_evidence(self):
         assert not _has_usable_evidence("search_wiki", {
