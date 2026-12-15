@@ -45,6 +45,26 @@ def test_short_faction_names_resolve(resolver):
     assert tools.list_faction_units('死灵')['faction_id'] == 'NEC'
 
 
+@pytest.mark.parametrize('name,expected', [('XV88 (TAU)', {'000000433'}),
+                                           ('XV8（钛帝国）', {'000003699', '000003700', '000003701'}),
+                                           ('XV8 (EC)', set())])
+def test_code_candidates_respect_explicit_faction(resolver, name, expected):
+    result = tools.entity_resolver(name, resolver)
+    rows = result.get('identities', [])
+    assert {row['id'] for row in rows} == expected
+    assert all(row['match'] == 'code' and row['source'] for row in rows)
+    assert result['canonical_id'] == (next(iter(expected)) if len(expected) == 1 else None)
+
+
+@pytest.mark.parametrize('faction,expected', [('EC', '000004088'), ('CSM', '000004099')])
+def test_legacy_qualifier_narrows_candidates_without_confirming_prices(resolver, faction, expected):
+    result = tools.entity_resolver(f'噪音战士 ({faction})', resolver)
+    row, = result['identities']
+    assert row['id'] == expected and row['match'] == 'legacy' and row['faction'] == faction
+    assert result['canonical_id'] is None and '旧译名' in result['note']
+    assert not resolver.resolve_candidates('噪音战士 (TAU)')
+
+
 def test_guilliman_short_form_reviewed_alias(resolver):
     row, = resolver.resolve_candidates('基利曼')
     assert row.id == '000000138' and row.match == 'alias' and row.source

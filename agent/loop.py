@@ -312,7 +312,7 @@ def _name_lookup_scope(tool_name: str, args: Mapping[str, Any], result: Any) -> 
             and not resolution.get("historical_record")) or (
             tool_name == "get_datasheet" and result.get("found") is False
             and result.get("reason") in (None, "ambiguous", "near_miss_only")):
-        return f"结构库未解析名称「{name}」。请确认完整名称或阵营。"
+        return f"结构库未解析名称「{name}」。请核对完整名称或阵营。"
     return ""
 
 
@@ -958,9 +958,15 @@ class AgentLoop:
     def _direct_request(self, question: str) -> Optional[AgentResult]:
         """Complete explicit list and bare matchup requests using the recorded tools."""
         question = question.strip().rstrip('？?。')
-        listing = re.fullmatch(r'(?:请问)?(.{1,32}?)(?:的)?(?:有哪些|有几个|有多少个|列出)(?:团策|分遣队|分队)', question)
-        if listing and 'list_detachments' in self.tools:
-            result = self.tools['list_detachments'](faction=listing[1])
+        listing = re.fullmatch(r'(?:请问|请)?\s*(?:帮我)?(?P<list>列出|列一下)?\s*(?P<faction>.{1,32}?)(?:的)?'
+                               r'(?P<ask>有哪些|有几个|有多少个|列出)?(?:团策|分遣队|分队)', question)
+        if listing and (listing['list'] or listing['ask']) and 'list_detachments' in self.tools:
+            faction = listing['faction'].strip()
+            if re.search(r'和|以及|还有|与|、|[,，&]|\band\b', faction, re.I):
+                return None
+            result = self.tools['list_detachments'](faction=faction)
+            if not result.get('faction_id'):
+                return None
             facts = _evidence_facts('list_detachments', result)
             return AgentResult('\n\n'.join(facts) or result['note'], '查', ['list_detachments'],
                                sources=_evidence_sources(result, tool_name='list_detachments'), verbatim=True)
@@ -994,6 +1000,9 @@ class AgentLoop:
             for name, row in subjects:
                 if row.get('canonical_id') and row['confidence'] == 'exact':
                     parts.append(f"已确认「{name}」是 {row['name_en']}。")
+                elif len(row.get('identities') or []) == 1 and row['identities'][0]['match'] == 'legacy':
+                    candidate = row['identities'][0]
+                    parts.append(f"「{name}」是旧译名，请确认是否指 {candidate['name_en']} ({candidate['faction']})。")
                 elif row.get('candidates'):
                     parts.append(f"「{name}」对应多张兵牌，请选择：" + '、'.join(row['candidates']) + '。')
                 else:
@@ -1069,10 +1078,12 @@ class AgentLoop:
             return qualify_answer(answer, evidence_qualifiers)
 
         def complete(answer: str, step: Dict[str, Any]) -> AgentResult:
-            _, sources, withheld = confirmed_evidence()
+            facts, sources, withheld = confirmed_evidence()
             if withheld:
                 return recover("检索结果无法确认所问单位的身份")
             scopes = tuple(distinct_notes([*lookup_scopes(), *required]))
+            if pending and not facts:
+                return AgentResult('\n\n'.join(scopes), intent, tool_calls, answer_scopes=scopes, verbatim=True)
             answer = qualify_answer(answer, [*evidence_qualifiers, *scopes])
             for source in step.get("sources", []):
                 if source not in sources:

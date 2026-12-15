@@ -31,6 +31,15 @@ def test_partial_identity_keeps_known_subject(question):
 
 
 @pytest.mark.skipif(not tools.DB_PATH.exists(), reason='local unit database required')
+def test_matchup_with_qualified_legacy_name_requests_identity_confirmation():
+    recorder = TraceRecorder({'entity_resolver': tools.entity_resolver, 'simulate_combat': tools.simulate_combat})
+    result = AgentLoop(Planner([]), tools=recorder.wrapped_tools()).run('模拟一下基利曼打噪音战士 (EC)')
+    assert 'Guilliman' in result.answer and '旧译名' in result.answer and 'Noise Marines (EC)' in result.answer
+    assert 'CSM' not in result.answer and '阵营' not in result.answer
+    assert 'simulate_combat' not in result.tool_calls
+
+
+@pytest.mark.skipif(not tools.DB_PATH.exists(), reason='local unit database required')
 def test_exact_pair_runs_simulator():
     recorder = TraceRecorder({'entity_resolver': tools.entity_resolver, 'simulate_combat': tools.simulate_combat})
     result = AgentLoop(llm=Planner([]), tools=recorder.wrapped_tools()).run('模拟一下基里曼打XV8危机战斗服（Fireknife）')
@@ -49,6 +58,38 @@ def test_miss_reaches_planner_and_keeps_earlier_mapping(tool, key):
     result = AgentLoop(llm=planner, tools={tool: lookup}).run('Compare A and B')
     assert result.tool_calls == [tool, tool]
     assert 'Alpha' in result.answer and 'B' in result.answer
+
+
+@pytest.mark.parametrize('tool,key', [('entity_resolver', 'name'), ('get_entity', 'name_or_id')])
+def test_unresolved_identity_cannot_authorize_an_invented_answer(tool, key):
+    from agent.context import SessionContext
+
+    session = SessionContext()
+    planner = Planner([
+        {'type': 'tool_call', 'tool': tool, 'args': {key: 'Unknown Unit'}},
+        {'type': 'final', 'content': 'Unknown Unit costs 123 points.', 'sources': [{'book': 'Unverified'}]},
+    ])
+    recorder = TraceRecorder({tool: lambda **kwargs: {'found': False, 'confidence': 'none'}})
+    result = AgentLoop(planner, tools=recorder.wrapped_tools()).run('Unknown Unit多少分', session)
+    assert result.tool_calls == [tool] and not result.sources
+    assert 'Unknown Unit' in result.answer and '未解析' in result.answer
+    assert '123' not in session.history[-1]['content']
+    assert '123' not in format_answer('Unknown Unit多少分', result, recorder).model_dump_json()
+
+
+@pytest.mark.skipif(not tools.DB_PATH.exists(), reason='local MFM required')
+@pytest.mark.parametrize('question', ['请列出钛帝国有哪些分队', '请帮我列出钛帝国的分队', '请问钛帝国有哪些团策？'])
+def test_polite_catalogue_request_preserves_the_faction(question):
+    result = AgentLoop(Planner([]), tools={'list_detachments': tools.list_detachments}).run(question)
+    assert 'Kauyon' in result.answer and '7 个' in result.answer
+
+
+@pytest.mark.skipif(not tools.DB_PATH.exists(), reason='local MFM required')
+def test_compound_catalogue_request_allows_planner_to_lookup_both_factions():
+    planner = Planner([{'type': 'tool_call', 'tool': 'list_detachments', 'args': {'faction': faction}}
+                       for faction in ('钛帝国', '帝国骑士')])
+    result = AgentLoop(planner, tools={'list_detachments': tools.list_detachments}).run('钛帝国和帝国骑士有哪些分队')
+    assert 'Kauyon' in result.answer and 'Gate Warden Lance' in result.answer
 
 
 def test_unrelated_fallback_does_not_escape():

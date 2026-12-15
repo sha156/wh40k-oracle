@@ -439,6 +439,10 @@ class EntityResolver:
         pattern = re.compile(r"(?<![A-Z0-9])" + re.escape(name.upper()) + r"(?![A-Z0-9])")
         return [key for key in self._en_buckets if pattern.search(key)]
 
+    def _matching_factions(self, qualifier: str) -> set[str]:
+        key = qualifier.strip().casefold()
+        return {fid for fid, spellings in self._faction_names.items() if key in spellings}
+
     def resolve_faction_qualified(self, name: str) -> Optional[ResolveResult]:
         m = _FACTION_QUALIFIED.fullmatch(name.strip())
         if not m:
@@ -448,7 +452,7 @@ class EntityResolver:
             return reviewed
         base = m.group("base").strip()
         qualifier = m.group("faction").strip().casefold()
-        factions = {fid for fid, spellings in self._faction_names.items() if qualifier in spellings}
+        factions = self._matching_factions(qualifier)
         if not factions:
             return None
 
@@ -472,6 +476,8 @@ class EntityResolver:
                 ids = list(dict.fromkeys([*ids, *known]))
                 if zh_cid in self._id_to_en and zh_cid not in ids:
                     ids.append(zh_cid)
+            elif _sep_normalized(base) in self._legacy:
+                return ResolveResult(None, None, 'none')
             else:
                 ids = list(dict.fromkeys(c for k in self._abbreviation_keys(base)
                                          for c in self._en_buckets[k]))
@@ -517,6 +523,9 @@ class EntityResolver:
         if not matches and len(family) > 1:
             matches = family
         if qualifier:
+            factions = self._matching_factions(qualifier[2])
+            if factions:
+                return {cid: source for cid, source in matches.items() if self._unit_meta[cid][2] in factions}
             return {cid: source for cid, source in matches.items()
                     if qualifier[2].casefold() in self._unit_meta[cid][0].casefold().split()}
         return matches
@@ -531,13 +540,16 @@ class EntityResolver:
                 resolved = self.resolve_faction_qualified(label)
                 if resolved and resolved.canonical_id:
                     ids.append(resolved.canonical_id)
-        key = _sep_normalized(name)
+        qualified = _FACTION_QUALIFIED.fullmatch(name)
+        factions = self._matching_factions(qualified['faction']) if qualified else set()
+        base = qualified['base'].strip() if factions else name
+        key = _sep_normalized(base)
         legacy = self._retired_alias_targets.get(key, [])
         historical = self._legacy.get(key, {})
-        if historical and not legacy and name not in self._unit_zh_exact:
-            ids = list(historical)
+        if historical and not legacy and base not in self._unit_zh_exact:
+            ids = [cid for cid in historical if not factions or self._unit_meta[cid][2] in factions]
         codes = self._code_ids(name) or {}
-        aliases = self._aliases.get(name, {})
+        aliases = self._aliases.get(base, {})
         rows = []
         for cid in dict.fromkeys(ids):
             en, zh, faction = self._unit_meta.get(cid, (self._id_to_en.get(cid), None, self._id_to_faction.get(cid)))
