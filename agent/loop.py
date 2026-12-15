@@ -508,8 +508,26 @@ def _published_price_note(record, cost=None):
     return f"（MFM 抓取日 {days.pop()}{tier}）"
 
 
+def _requests_defensive_save(question):
+    for match in re.finditer(r"\bsaves?\b", question, re.I):
+        before, after = question[:match.start()], question[match.end():]
+        if re.search(r"(?:\b(?:armou?r|defensive|its|their|the|what|which)|['’]s|\d\+)\s+$", before, re.I):
+            return True
+        if re.match(r"\s+(?:me|us|you|them|money|by|if|when|on)\b|"
+                    r"\s+(?:(?:any|some|more|extra|a few|up to) )?(?:\d+\s*)?(?:points?|pts?)\b", after, re.I):
+            continue
+        if re.search(r"\b(?:I|we|you|they|it|can|could|would|will|to)\s+$|"
+                     r"\bhow (?:many (?:points?|pts?)|much) (?:do|does|would|could|will|can) "
+                     r"(?:(?!and\b|or\b)[\w’'-]+ )+$", before, re.I):
+            continue
+        return True
+    return False
+
+
 def _requests_preview_detail(result, question):
     question = " ".join(question.split())
+    if _requests_defensive_save(question):
+        return True
     if re.search(r"预览|兵牌|属性|移动|移速|耐伤|坚韧|豁免|领导|士气|目标控制|控点|[预公]告|"
                  r"技能|能力|武器|装备|关键词|编成|规则|射程|力量|伤害|穿甲|命中|攻击次数|效果|如何生效|"
                  r"多远|几发|多少发|射击|近战|打几次|打几下|"
@@ -518,8 +536,7 @@ def _requests_preview_detail(result, question):
                  r"\bwhat\s+does\s+(?:(?!(?:costs?|points?|and|or)\b)[\w’'-]+\s+)+do\b|"
                  r"\b(?:preview|datasheet|profile|stats?|move(?:ment)?|leadership|toughness|"
                  r"wounds?|invuln(?:erable)?|objective control)\b|"
-                 r"(?:\b(?:armou?r|saving|defensive|its|their|the|an?|and|what|which)|['’]s|[,/&+]|\d\+)\s+saves?\b|"
-                 r"\bsaves?\s+(?:characteristic|value|rolls?|of\s+\d|vs\b|against\b)|"
+                 r"\bsaving (?:throws?|rolls?)\b|"
                  r"(?<![a-z'’])(?:M|T|Sv|W|Ld|OC|InvSv|BS|WS|AP|S)(?![a-z])", question, re.I):
         return True
     without_price_range = re.sub(r"\b(?:price|pricing|cost|points?)\s+ranges?\b|\brange\s+of\s+(?:prices|costs|points)\b",
