@@ -130,6 +130,41 @@ def test_only_single_page_sections_attest_to_the_excerpt_page():
     assert "_single_page_excerpt" not in excerpts["04"]
 
 
+def test_one_page_of_similar_headings_cannot_crowd_out_linked_rules():
+    docs = _rulebook(*[
+        _doc(f"## Example 10.{i:02}\nTiming example {i}.", page=34)
+        for i in range(11, 17)
+    ])
+    store = _store(docs)
+    store.embedding_function = SimpleNamespace(
+        embed_query=lambda query: [1.0, 0.0],
+        embed_documents=lambda texts: [[1.0, 0.0] if "Timing example" in text else [0.9, 0.1]
+                                       for text in texts],
+    )
+    out = crs.SectionLane().passages("Timing of the sequence", store, _everything,
+                                     [docs[0], *docs[4:]], set())
+    assert {doc.metadata["page"] for doc, _ in out} == {16, 17, 18, 34}
+    assert len(out) == crs.MAX_SECTIONS
+
+
+def test_direct_matches_keep_related_headings_when_no_linked_rules_compete():
+    docs = [
+        _doc(f"## Example 13.{number:02}\n{topic}", page=page)
+        for number, (page, topic) in enumerate([
+            (48, "Terrain area"), (50, "Buildings"), (48, "Visibility"),
+            (48, "Cover benefit"), (52, "Obstacles"), (53, "Unrelated example"),
+        ], start=1)
+    ]
+    store = _store(docs)
+    store.embedding_function = SimpleNamespace(
+        embed_query=lambda query: [1.0, 0.0],
+        embed_documents=lambda texts: [[0.0, 1.0] if "Unrelated" in text else [1.0, 0.0]
+                                       for text in texts],
+    )
+    out = crs.SectionLane().passages("Terrain and cover", store, _everything, docs, set())
+    assert _keys(out) == ["13.01", "13.02", "13.03", "13.04", "13.05"]
+
+
 def test_two_questions_each_get_rule_evidence_before_the_section_limit():
     docs = _rulebook(*[
         _doc(f"## Targeting example 10.{i:02}\nSelect targets before rolling, example {i}.")
