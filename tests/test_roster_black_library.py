@@ -185,7 +185,7 @@ def official_db(database):
             INSERT INTO units(id,faction_id,name_en,name_zh) VALUES ('000002521','AC','Prosecutors','控诉者');
         """)
         conn.execute("UPDATE units SET points_json=?", (json.dumps({"items": [
-            {"desc": f"{count} models", "cost": count * 90} for count in range(1, 4)]}),))
+            {"desc": f"{count} models", "cost": count * 80} for count in range(1, 4)]}),))
         conn.execute("UPDATE units SET points_json=? WHERE id='000002521'",
                      (json.dumps({"mfm": {"current": False, "checked_at": captured}}),))
         for name, disposition in (("MIGHT OF THE MORITOI", "TAKE AND HOLD"), ("SOLAR WATCH", "RECONNAISSANCE"),
@@ -196,6 +196,9 @@ def official_db(database):
             ("enhancement", "DETACHMENTS", "MIGHT OF THE MORITOI", "ENHANCEMENTS",
              "Augury Uplink (one per army) (Upgrade)", 30),
             ("enhancement", "DETACHMENTS", "SOLAR WATCH", "ENHANCEMENTS", "Auric Eagle (Upgrade)", 15),
+            ("unit", "UNITS", "TRAJANN VALORIS", "YOUR UNIT COSTS", "1 model", 90),
+            ("unit", "UNITS", "ALLARUS CUSTODIANS", "YOUR UNIT COSTS", "2 models", 180),
+            ("unit", "UNITS", "ALLARUS CUSTODIANS", "YOUR UNIT COSTS", "3 models", 270),
             ("unit", "ANATHEMA PSYKANA", "PROSECUTOR SQUAD", "YOUR UNIT COSTS", "4 models", 45),
         ]):
             conn.execute("INSERT INTO official_mfm_points VALUES ('adeptus-custodes',?,?,?,?,?,?,?,?,?,?)",

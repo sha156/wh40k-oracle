@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from db_compile.tool_provenance import canonical_points_source
+from db_compile.current_prices import CurrentPrices
 from db_compile.lifecycle import Decision, Lifecycle, read_only
 
 MISSING_COST_NOTE = "该单位在 Wahapedia 点数表中无记录，无法计算点数"
@@ -59,6 +60,7 @@ def calc_points(db_path: Path, unit_ids: List[str], *,
     try:
         cur = conn.cursor()
         policy = Lifecycle(conn)
+        prices = CurrentPrices(conn)
         out: List[UnitPoints] = []
         for uid in unit_ids:
             cur.execute(
@@ -80,6 +82,7 @@ def calc_points(db_path: Path, unit_ids: List[str], *,
                                       lifecycle=decision, historical_points=prior,
                                       historical_points_source=provenance))
                 continue
+            points_json = prices.points_json(uid, points_json)
             pts = _min_points(points_json) if points_json is not None else None
             source = canonical_points_source(points_json, pts)
             if pts is None:

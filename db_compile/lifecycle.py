@@ -8,6 +8,8 @@ from pathlib import Path
 
 MATCHED_PLAY = "matched_play"
 BOARDING_ACTIONS = "boarding_actions"
+REMOVED_11E_DATE = "2026-07-22"
+REMOVED_11E_NOTE = f"历史资料 · 11版已移除（阵营包生效日期 {REMOVED_11E_DATE}），不用于现行玩法。"
 
 CATALOGUE_DDL = """
 CREATE TABLE IF NOT EXISTS detachment_catalogue (
@@ -145,6 +147,18 @@ class Lifecycle:
 
     def __init__(self, conn: sqlite3.Connection, game_mode: str = MATCHED_PLAY):
         self.game_mode = game_mode
+        self.removed_rules = {}
+        self.rule_name_fields = {}
+        for kind in ("stratagem", "enhancement"):
+            table, owner, _, _ = ENTITY_TABLES[kind]
+            fields = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+            if not {"id", "fp_status"} <= fields:
+                continue
+            self.rule_name_fields[table] = [key for key in ("name_en", "name", "name_zh") if key in fields]
+            names = self.rule_name_fields[table] + ([owner] if owner in fields else [])
+            columns = ",".join(["id", *names])
+            for row in conn.execute(f"SELECT {columns} FROM {table} WHERE fp_status='removed_11e'"):
+                self.removed_rules[kind, str(row[0])] = dict(zip(names, row[1:]))
         tables = {row[0] for row in conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table' "
             "AND name IN ('entity_lifecycle', 'detachment_catalogue')")}
@@ -165,6 +179,18 @@ class Lifecycle:
             ):
                 self.containers.setdefault((faction, did), {})[mode] = name
                 self.names.setdefault((faction, name.strip().casefold()), {})[mode] = did
+
+    def is_current_rule(self, kind: str, rule_id: str) -> bool:
+        return (kind, rule_id) not in self.removed_rules
+
+    def has_current_namesake(self, conn, name):
+        for table, names in self.rule_name_fields.items():
+            matches = ' OR '.join(f'{field} = ? COLLATE NOCASE' for field in names)
+            if matches and conn.execute(
+                    f"SELECT 1 FROM {table} WHERE fp_status IS NOT 'removed_11e' AND ({matches}) LIMIT 1",
+                    [name] * len(names)).fetchone():
+                return True
+        return False
 
     def archived(self, faction, kind, entity_id, *, parent_id=None, parent_name=None):
         decision = self.decisions.get((faction, kind, entity_id))

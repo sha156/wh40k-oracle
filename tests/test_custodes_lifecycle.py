@@ -71,12 +71,15 @@ def lifecycle_db(tmp_path):
                          }), '{"keywords":["CHARACTER"]}'))
             conn.execute("INSERT INTO models(unit_id,name,m,t,sv,w) VALUES (?,?,'6','5','2+','4')",
                          (uid, name))
-        write_ledger(conn, {"fetched_at": "2026-10-03", "pages": {"adeptus-custodes": {
-            "url": "https://example.com/mfm", "sha256": "a" * 64,
-            "rows": [{"kind": "unit", "section": "UNITS", "unit": name, "tier": "base",
-                      "models": "1 model", "cost": 100}
-                     for name in ("Old Guard", "New Guard")],
-        }}})
+        write_ledger(conn, {"fetched_at": "2026-10-03", "pages": {
+            slug: {
+                "url": f"https://example.com/mfm/{slug}", "sha256": "a" * 64,
+                "rows": [{"kind": "unit", "section": "UNITS", "unit": name,
+                          "tier": "YOUR UNIT COSTS", "models": "1 model", "cost": 100}
+                         for name in names],
+            }
+            for slug, names in (("adeptus-custodes", ("Old Guard", "New Guard")), ("orks", ("Ork Guard",)))
+        }})
     return db
 
 
@@ -135,6 +138,18 @@ def test_points_history_is_labelled_and_escapes_no_current_selector(lifecycle_db
     assert historical['historical_points'] == 100
     assert historical['historical_points_source']['status'] == 'historical'
     assert historical['lifecycle']['revision'] == 'rev 1'
+
+
+def test_archived_price_filter_preserves_another_factions_namesake(lifecycle_db):
+    from web_api.official_points import PriceSelectorError, exact_unit
+
+    with closing(sqlite3.connect(lifecycle_db)) as conn, conn:
+        conn.execute("UPDATE units SET name_en='Old Guard' WHERE id='03'")
+        conn.execute("UPDATE official_mfm_points SET unit_name='Old Guard', cost=120 WHERE faction_slug='orks'")
+    with pytest.raises(PriceSelectorError, match="no matching"):
+        exact_unit(lifecycle_db, "@mfm:adeptus-custodes:Old%20Guard")
+    current = exact_unit(lifecycle_db, "Old Guard")
+    assert (current["faction_slug"], current["points"]) == ("orks", 120)
 
 
 def test_exact_history_lookup_and_default_alias_filter(lifecycle_db, tmp_path):

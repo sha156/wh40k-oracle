@@ -87,6 +87,7 @@ def _stage_handoff(baseline: Path, db: Path, refined: Path, workspace: Path) -> 
     if entity_report['conflicts'] or any(report['conflicts'] for report in unit_reports):
         raise ValueError('The F3 generators reported protected page conflicts')
     policy = Lifecycle.from_path(db)
+    policy.removed_rules.clear()
     inject_all(entities, entities / 'terms.json', policy=policy)
     inject_all(units, units / 'terms.json', units_only=True, policy=policy)
 

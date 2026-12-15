@@ -24,7 +24,7 @@ from db_compile.entity_resolver import EntityResolver, _FACTION_QUALIFIED, load_
 from db_compile.lifecycle import Lifecycle, read_only
 from db_compile.tool_provenance import body_sources, citation, public_profile_preview, with_ledger_points_sources
 from wiki_engine.models import WikiIndexEntry, WikiPage, WikiPageFrontmatter, slugify
-from wiki_engine.lifecycle import current_page
+from wiki_engine.lifecycle import current_page, filter_detachment_links, removed_rule_result
 from wiki_engine.operations.query_op import (
     entry_path, find_entity, find_entity_by_id, find_title_substring_entries,
     load_entry_page, load_index, read_page_header, search_entities,
@@ -66,6 +66,10 @@ def _import_app():
 def search_wiki(query: str, wiki_root: Optional[Path] = None) -> Dict[str, Any]:
     """Return a canonical entity page or search indexed wiki titles and summaries."""
     wiki_root = wiki_root or WIKI_ROOT
+    policy = Lifecycle.from_path(DB_PATH)
+    history = removed_rule_result(query, policy, DB_PATH)
+    if history:
+        return dict(history, results=[])
     resolved = entity_resolver(query)
     if resolved["confidence"] == "ambiguous":
         return {"found": True, "page": None, "results": [],
@@ -76,9 +80,8 @@ def search_wiki(query: str, wiki_root: Optional[Path] = None) -> Dict[str, Any]:
         return {"found": False, "page": None, "results": [],
                 "note": "wiki/index.md 不存在或为空"}
 
-    policy = Lifecycle.from_path(DB_PATH)
-
     def accept(page):
+        filter_detachment_links(page, wiki_root, policy)
         return current_page(page.fm, policy)
 
     canonical_id = resolved["canonical_id"] if resolved["confidence"] == "exact" else None
@@ -91,18 +94,45 @@ def search_wiki(query: str, wiki_root: Optional[Path] = None) -> Dict[str, Any]:
                   and entity_resolver(resolved["name_en"])["confidence"] != "ambiguous"):
             return {"found": False, "page": None, "results": [], "resolved_via": resolved}
     if page is not None:
-        return {"found": True, "page": page, "results": []}
+        return dict(_entity_page_result(page, None, DB_PATH), results=[])
 
     title_hits = find_title_substring_entries(query, index)
     if len(title_hits) == 1:
         page = load_entry_page(title_hits[0], wiki_root)
         if page is not None and accept(page):
-            return {"found": True, "page": page, "results": []}
+            return dict(_entity_page_result(page, None, DB_PATH), results=[])
 
     ranked = search_entities(query, index)
     current = (entry for entry in ranked if _current_wiki_entry(entry, wiki_root, policy))
     results = list(islice(current, 10))
+    if policy is not None:
+        _refresh_price_summaries(results, wiki_root, DB_PATH)
     return {"found": bool(results), "page": None, "results": results}
+
+
+def _refresh_price_summaries(results, wiki_root, db_path):
+    from db_compile.current_prices import CurrentPrices
+    from db_compile.mfm_sync import verified_enhancement_costs
+
+    priced = [entry for entry in results if entry.type in ('unit', 'enhancement')
+              and re.search(r'\d+\s*分|分数未知', entry.summary)]
+    if not priced:
+        return
+    with closing(read_only(db_path)) as conn:
+        enhancements = verified_enhancement_costs(conn)
+        units = CurrentPrices(conn) if any(e.type == 'unit' for e in priced) else None
+        for entry in priced:
+            page = load_entry_page(entry, wiki_root)
+            if page is None:
+                entry.summary = ''
+            elif entry.type == 'enhancement' and enhancements is not None:
+                cost = enhancements.get(page.fm.id)
+                label = f'{cost} 分' if cost is not None else '分数未知'
+                entry.summary = re.sub(r'^(?:\d+\s*分|分数未知)', label, entry.summary)
+            elif entry.type == 'unit' and units.has_ledger:
+                schedule = units.current_price(page.fm.id)
+                entry.summary = '、'.join(f"{row['tier']} {row['models']} {row['cost']} 分"
+                                         for row in schedule['mfm']['tiers']) if schedule else '分数未知'
 
 
 # ⚠️ 与 #63 / #109 同型：解析器返回的是「这条名字映射路径的状态」，不是「世上有没有这个东西」。
@@ -353,6 +383,15 @@ def entity_resolver(name: str, resolver: Optional[EntityResolver] = None) -> Dic
 def _entity_page_result(page: WikiPage, resolved_via: Any,
                         db_path: Optional[Path] = None) -> Dict[str, Any]:
     out = {"found": True, "page": page, "resolved_via": resolved_via}
+    if page.fm.type == 'enhancement' and db_path and Path(db_path).is_file():
+        from db_compile.mfm_sync import verified_enhancement_costs
+        with closing(read_only(db_path)) as conn:
+            prices = verified_enhancement_costs(conn)
+        if prices is not None:
+            page.fm.cost = prices.get(page.fm.id)
+            label = f'{page.fm.cost} 分' if page.fm.cost is not None else '分数未知'
+            page.body = re.sub(r'(?m)^(\*\*分数\*\*：)?(?:\d+ 分|分数未知)',
+                               lambda match: (match[1] or '') + label, page.body)
     if (page.fm.version or {}).get("source") == "official-db":
         # A merged card can cite a patch that only changes one keyword. Its
         # page-level source list is not provenance for every stat/ability.
@@ -363,13 +402,18 @@ def _entity_page_result(page: WikiPage, resolved_via: Any,
             "引用具体技能时，优先用 rag_search 实际取回的规则正文及页码；"
             "未定位原文的字段标注「结构库兵牌」，不要套用关联补丁的页码。")
     if page.fm.type == "unit" and db_path is not None and Path(db_path).exists():
-        from contextlib import closing
-        import sqlite3
+        import json
+        from db_compile.current_prices import CurrentPrices
+        from db_compile.tool_provenance import canonical_points_source
+        from wiki_engine.from_db import refresh_unit_price
         from db_compile.coverage_notes import coverage_note
 
         from db_compile.datasheet import load_abilities
 
-        with closing(sqlite3.connect(str(db_path))) as conn:
+        with closing(read_only(db_path)) as conn:
+            schedule = refresh_unit_price(page, CurrentPrices(conn))
+            if schedule:
+                out['points_sources'] = [canonical_points_source(json.dumps(schedule), schedule['points'])]
             note = coverage_note(conn, unit_id=page.fm.id)
             official = (load_abilities(conn, str(page.fm.id))
                         if str(page.fm.id).isdigit() else [])
@@ -537,6 +581,9 @@ def get_entity(
     if homonym:
         return {"found": False, "page": None, "resolved_via": homonym, "note": homonym["note"]}
     policy = Lifecycle.from_path(path)
+    history = removed_rule_result(name_or_id, policy, path)
+    if history:
+        return history
     resolved = None
     matches = _lifecycle_lookup(path, policy, name_or_id, by_id=True)
     exact_archived = any(m["lifecycle"] for m in matches)
@@ -577,6 +624,7 @@ def get_entity(
     index = load_index(wiki_root)
 
     def accept(page):
+        filter_detachment_links(page, wiki_root, policy)
         return current_page(page.fm, policy)
 
     if name_or_id.strip().isdigit():

@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 from db_compile.coverage_notes import LANCE_HOLD, held_profile
+from db_compile.current_prices import CurrentPrices, current_price
 from db_compile.entity_resolver import _sep_normalized
 from db_compile.tool_provenance import body_sources, canonical_points_source
 
@@ -223,6 +224,7 @@ def lookup_datasheet(db_path, unit_id: str) -> Optional[Datasheet]:
         if row is None:
             return None
         name_en, name_zh, points_json, keywords_json, faction = row
+        points_json = CurrentPrices(conn).points_json(unit_id, points_json)
         points_min, points_options = _parse_points(points_json)
         historical_points = _historical_points(points_json)
 
