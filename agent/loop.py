@@ -516,15 +516,20 @@ def _requests_defensive_save(question):
         if re.match(r"\s+on\s+(?:an?\s+)?(?:rolls?\s+of\s+)?[1-6](?:\s*\+|['’]?s\b|\s+plus\b)", after, re.I):
             return True
         clause = re.split(r"[,?.!;/]|\b(?:and|or|but)\b", before, flags=re.I)[-1]
-        if re.search(r"\bon\s+(?:what|which)\s+(?:(?:dice|die|d6)\s+)?(?:roll|number|result)\b", clause, re.I):
+        roll = re.search(r"\b(on\s+)?(?:what|which)\s+(?:(?:dice|die|d6)\s+)?"
+                         r"(?:roll|number|result)\b(?!\s+of\b)", clause, re.I)
+        if roll and roll[1]:
             return True
-        if re.match(r"\s+on\b(?:\s*$|\s*[,?.!;/]|\s+(?:and|or|in|against|vs|versus|if|when|with|without)\b)", after, re.I):
-            target = re.search(r"\b(?:what|which)\s+(.+)$", clause, re.I)
-            if (target and not re.search(r"\b(?:points?|pts?|costs?|price|money)\b", target[1], re.I)
-                    and (re.search(r"\b(?:roll|number)\b", target[1], re.I)
-                         or not re.search(r"\b(?:I|we|you)\b", target[1], re.I))):
+        if re.match(r"\s+on\b", after, re.I):
+            if re.match(r"\s+on\s+(?:(?:my|our|your|their|the)\s+)?"
+                        r"(?:points?|pts?|money|costs?|prices?|bill|budget)\b", after, re.I):
+                continue
+            subject = re.search(r"\b(?:what|which)\s+(?:do|does|will|would|can|could)\s+(.+)$", clause, re.I)
+            if roll or (subject and not re.search(r"\b(?:I|we|you|taking|fielding|buying|dropping|"
+                                                 r"points?|pts?|costs?|prices?|money)\b", subject[1], re.I)):
                 return True
-        if re.match(r"\s+(?:me|us|you|them|money|by|if|when|on)\b|"
+            continue
+        if re.match(r"\s+(?:me|us|you|them|money|by|if|when)\b|"
                     r"\s+(?:(?:any|some|more|extra|a few|up to) )?(?:\d+\s*)?(?:points?|pts?)\b", after, re.I):
             continue
         if re.search(r"\b(?:I|we|you|they|it|can|could|would|will|to)\s+$|"
