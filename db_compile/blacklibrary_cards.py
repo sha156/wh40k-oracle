@@ -1,14 +1,26 @@
 """Read same-faction community card text separately from canonical rule rows."""
 from __future__ import annotations
 
+import hashlib
 import json
+import logging
 import re
+from copy import deepcopy
 from functools import lru_cache
 from pathlib import Path
 
 from db_compile.ability_localization import is_reviewed_unit, split_ability_entries
 from db_compile.blacklibrary_identity import SOURCE_FACTIONS, quarantined_detail
 from db_compile.source_reconcile import requires_current_english
+
+
+SNAPSHOT_SHA256 = "df7a09ca502ee1abe158ed9d61337bae03b1599b975e4c98dc90b5617529c7a0"
+EXCLUDED_SOURCES = frozenset({
+    "122", "293", "503", "504", "802", "806", "807", "808", "961", "1023", "1024",
+    "1025", "1026", "1027", "1028", "3519", "5430", "5620", "5622", "5649", "5678",
+})
+REVIEWED_CACHE = {"000001447": "546", "000001542": "464"}
+_log = logging.getLogger(__name__)
 
 
 REVIEWED_CARDS = {
@@ -95,27 +107,52 @@ def card_text(detail):
     }
 
 
+def _valid_record(source_id, record):
+    return (isinstance(record, dict) and record.get("id") == source_id
+            and all(isinstance(record.get(key), str) and record[key].strip()
+                    for key in ("name_en", "faction_zh", "capture_sha256", "fetched_at"))
+            and all(isinstance(record.get(key), list) and all(isinstance(item, str) for item in record[key])
+                    for key in ("keywords", "faction_keywords", "labels"))
+            and isinstance(record.get("entries"), list)
+            and all(isinstance(item, dict) and isinstance(item.get("name"), str)
+                    and isinstance(item.get("contentHtml"), str) for item in record["entries"]))
+
+
 @lru_cache(maxsize=2)
-def _index(path, mtime_ns, size):
-    snapshot = json.loads(path.read_text(encoding="utf-8"))
-    if snapshot["schema_version"] != 1 or snapshot["game_id"] != 2:
-        raise ValueError("Unexpected Black Library card snapshot")
+def _index(raw, expected):
+    if hashlib.sha256(raw).hexdigest() != expected:
+        _log.warning("Black Library card file does not match its reviewed digest")
+        return {}
+    try:
+        snapshot = json.loads(raw)
+    except (ValueError, RecursionError):
+        _log.warning("Malformed Black Library card file")
+        return {}
+    if (not isinstance(snapshot, dict) or snapshot.get("schema_version") != 1 or snapshot.get("game_id") != 2
+            or not isinstance(snapshot.get("excluded"), dict) or not isinstance(snapshot.get("cards"), dict)
+            or not all(_valid_record(key, value) for key, value in snapshot["cards"].items())):
+        _log.warning("Invalid Black Library card records")
+        return {}
     return snapshot
 
 
 def _snapshot(db_path):
     path = Path(db_path).with_suffix(".blacklibrary.json")
-    if not path.is_file():
+    try:
+        return _index(path.read_bytes(), SNAPSHOT_SHA256)
+    except FileNotFoundError:
         return None
-    stat = path.stat()
-    return _index(path, stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        _log.warning("Cannot read Black Library card file")
+        return {}
 
 
 def _reviewed_card(conn, db_path, unit_id):
     """Bind text-only captures independently of missing or obsolete cache rows."""
     source_id, faction_id, digest = REVIEWED_CARDS[unit_id]
     snapshot = _snapshot(db_path)
-    if not snapshot or source_id in snapshot["excluded"] or requires_current_english(conn, unit_id):
+    if (not snapshot or source_id in EXCLUDED_SOURCES or source_id in snapshot["excluded"]
+            or requires_current_english(conn, unit_id)):
         return None
     record = snapshot["cards"].get(source_id)
     if (not record or record["id"] != source_id or record.get("capture_sha256") != digest
@@ -127,7 +164,7 @@ def _reviewed_card(conn, db_path, unit_id):
         return None
     if faction_id == "SM" and not _matches_chapter(record["faction_zh"], row[1]):
         return None
-    return record
+    return deepcopy(record)
 
 
 def source_card(conn, db_path, unit_id, zh):
@@ -141,13 +178,13 @@ def source_card(conn, db_path, unit_id, zh):
         return None
     source_id, name, faction, faction_id, intro, keywords = row
     identity = {"id": source_id, "name_en": name, "faction_zh": faction}
-    if (not source_id or not name or faction not in SOURCE_FACTIONS.get(faction_id, ())
+    if (not source_id or source_id in EXCLUDED_SOURCES or not name or faction not in SOURCE_FACTIONS.get(faction_id, ())
             or (faction_id == "SM" and not _matches_chapter(faction, keywords))
             or quarantined_detail(identity)):
         return None
     snapshot = _snapshot(db_path)
-    if snapshot:
-        if source_id in snapshot["excluded"]:
+    if snapshot is not None:
+        if not snapshot or source_id in snapshot["excluded"]:
             return None
         record = snapshot["cards"].get(source_id)
         if record is not None:
@@ -155,7 +192,9 @@ def source_card(conn, db_path, unit_id, zh):
                     or record["name_en"].strip().casefold() != name.strip().casefold()
                     or quarantined_detail(record)):
                 return None
-            return record
+            return deepcopy(record)
+        if REVIEWED_CACHE.get(unit_id) != source_id:
+            return None
     return {"id": source_id, **card_text({"能力": zh["能力"], "简介": json.loads(intro or "[]")})}
 
 
@@ -171,5 +210,5 @@ def card_sources(conn, db_path, unit_id, zh):
         return zh, None
     community = source_card(conn, db_path, unit_id, zh)
     if community is None:
-        return {**zh, "能力": []}, None
+        return {**zh, "能力": [], "abilities": []}, None
     return zh, community

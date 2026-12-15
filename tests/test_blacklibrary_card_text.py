@@ -1,9 +1,12 @@
+import hashlib
 import json
 import sqlite3
 from contextlib import closing
 
 import pytest
 
+from agent.tools import get_datasheet
+from db_compile import blacklibrary_cards
 from db_compile.blacklibrary import populate_zh_details
 from db_compile.blacklibrary_cards import card_text
 from scripts.fetch_blacklibrary_snapshot import Snapshot
@@ -56,6 +59,78 @@ def capture(tmp_path, monkeypatch, **overrides):
     return snapshot.out
 
 
+def reviewed_fixture(source, output, monkeypatch):
+    result = stage_cards(source, output)
+    monkeypatch.setattr(blacklibrary_cards, "SNAPSHOT_SHA256", result["sha256"], raising=False)
+    return result
+
+
+@pytest.mark.parametrize("reviewed", [True, False])
+def test_changed_entries_do_not_inherit_source_identity(database, tmp_path, monkeypatch, reviewed):
+    output = database.with_suffix(".blacklibrary.json")
+    reviewed_fixture(capture(tmp_path, monkeypatch), output, monkeypatch)
+    snapshot = json.loads(output.read_bytes())
+    record = snapshot["cards"]["27"]
+    if reviewed:
+        monkeypatch.setitem(blacklibrary_cards.REVIEWED_CARDS, UNIT, ("27", "SM", record["capture_sha256"]))
+    assert unit_card(database, UNIT).blacklibrary.abilities
+    record["entries"][0]["contentHtml"] = "<p>其他单位的技能。</p>"
+    output.write_text(json.dumps(snapshot), encoding="utf8")
+    card = unit_card(database, UNIT)
+    assert card.blacklibrary is None and not card.blacklibrary_faction_labels
+    assert card.abilities == unit_card(database, UNIT, "en").abilities
+    assert "其他单位" not in card.model_dump_json()
+
+
+@pytest.mark.parametrize("change", ["truncated", "null", "label", "missing", "content"])
+def test_invalid_snapshot_falls_back_to_originals(database, tmp_path, monkeypatch, change):
+    output = database.with_suffix(".blacklibrary.json")
+    stage_cards(capture(tmp_path, monkeypatch), output)
+    snapshot = json.loads(output.read_bytes())
+    record = snapshot["cards"]["27"]
+    if change == "missing":
+        del snapshot["cards"]["27"]
+    elif change == "null":
+        record["entries"] = None
+    elif change == "label":
+        record["labels"] = [None]
+    elif change == "content":
+        record["entries"][0]["contentHtml"] = {"invalid": True}
+    data = b'{"cards":' if change == "truncated" else json.dumps(snapshot).encode()
+    output.write_bytes(data)
+    monkeypatch.setattr(blacklibrary_cards, "SNAPSHOT_SHA256", hashlib.sha256(data).hexdigest(), raising=False)
+    card = unit_card(database, UNIT)
+    assert card.blacklibrary is None and not card.blacklibrary_faction_labels
+    assert card.abilities == unit_card(database, UNIT, "en").abilities
+    assert card.pts == "90"
+    evidence = get_datasheet(UNIT, db_path=database)
+    assert not evidence.get("blacklibrary_faction_labels")
+    assert evidence["datasheet_zh"]["能力"] == []
+
+
+@pytest.mark.parametrize("source_id", ["122", "293", "961"])
+def test_missing_snapshot_cannot_restore_excluded_abilities(database, source_id):
+    with closing(sqlite3.connect(database)) as conn, conn:
+        conn.execute("UPDATE blacklibrary_detail_identity SET source_id=?", (source_id,))
+    card = unit_card(database, UNIT)
+    assert not card.blacklibrary and not card.blacklibrary_faction_labels
+    assert card.abilities == unit_card(database, UNIT, "en").abilities
+    assert not get_datasheet(UNIT, db_path=database).get("blacklibrary_faction_labels")
+
+
+def test_labels_follow_the_selected_ability_version(database, tmp_path, monkeypatch):
+    output = database.with_suffix(".blacklibrary.json")
+    stage_cards(capture(tmp_path, monkeypatch), output)
+    snapshot = json.loads(output.read_bytes())
+    snapshot["cards"]["27"]["labels"] = ["来源的阵营技能"]
+    data = json.dumps(snapshot).encode()
+    output.write_bytes(data)
+    monkeypatch.setattr(blacklibrary_cards, "SNAPSHOT_SHA256", hashlib.sha256(data).hexdigest(), raising=False)
+    card = unit_card(database, UNIT)
+    assert card.blacklibrary_faction_labels == card.blacklibrary.faction_labels == ["来源的阵营技能"]
+    assert get_datasheet(UNIT, db_path=database)["blacklibrary_faction_labels"] == card.blacklibrary.faction_labels
+
+
 def test_card_keeps_unpaired_chinese_and_all_english_rows_separate(database):
     chinese = unit_card(database, UNIT)
     english = unit_card(database, UNIT, "en")
@@ -91,7 +166,7 @@ def test_generic_chapter_source_does_not_qualify_a_same_named_chapter_card(datab
 
 def test_source_heading_cost_is_not_a_price_and_rule_numbers_survive(database, tmp_path, monkeypatch):
     source = capture(tmp_path, monkeypatch, powerName="风暴盾（10分）", effect=json.dumps({"remark": "结果为 4+。"}))
-    stage_cards(source, database.with_suffix(".blacklibrary.json"))
+    reviewed_fixture(source, database.with_suffix(".blacklibrary.json"), monkeypatch)
     card = unit_card(database, UNIT)
     assert card.pts == "90"
     assert card.blacklibrary.abilities[0].name == "风暴盾"
@@ -121,7 +196,7 @@ def test_fresh_version_has_precedence_and_keeps_english_rows(database, tmp_path,
         else:
             conn.execute("DELETE FROM abilities")
     source = capture(tmp_path, monkeypatch, effect=json.dumps({"remark": "来源中只有备注。"}))
-    stage_cards(source, database.with_suffix(".blacklibrary.json"))
+    reviewed_fixture(source, database.with_suffix(".blacklibrary.json"), monkeypatch)
     card = unit_card(database, UNIT)
     assert card.abilities == unit_card(database, UNIT, "en").abilities
     assert len(card.abilities) == (2 if has_originals else 0)
@@ -136,7 +211,7 @@ def test_verified_capture_recovers_empty_list_without_changing_database(database
     original = unit_card(database, UNIT, "en")
     assert not unit_card(database, UNIT).blacklibrary.abilities
     output = database.with_suffix(".blacklibrary.json")
-    result = stage_cards(capture(tmp_path, monkeypatch), output)
+    result = reviewed_fixture(capture(tmp_path, monkeypatch), output, monkeypatch)
     assert result["cards"] == 1 and not result["excluded"]
     card = unit_card(database, UNIT)
     assert card.blacklibrary.abilities[0].text == "每场战斗限一次\n技能正文。"
@@ -155,7 +230,7 @@ def test_verified_capture_recovers_empty_list_without_changing_database(database
     "CREATE TABLE official_rule_revisions AS SELECT '000002100' AS unit_id",
 ])
 def test_identity_or_new_official_revision_blocks_community(database, tmp_path, monkeypatch, change):
-    stage_cards(capture(tmp_path, monkeypatch), database.with_suffix(".blacklibrary.json"))
+    reviewed_fixture(capture(tmp_path, monkeypatch), database.with_suffix(".blacklibrary.json"), monkeypatch)
     with closing(sqlite3.connect(database)) as conn, conn:
         conn.execute(change)
     card = unit_card(database, UNIT)
@@ -207,13 +282,11 @@ def test_output_cannot_replace_database_or_raw_capture(database, tmp_path, monke
 
 
 def test_independent_capture_requires_reviewed_identity_without_legacy_detail(database, tmp_path, monkeypatch):
-    from db_compile import blacklibrary_cards
-
     with closing(sqlite3.connect(database)) as conn, conn:
         conn.execute("DELETE FROM unit_zh_detail")
         conn.execute("DELETE FROM blacklibrary_detail_identity")
     output = database.with_suffix(".blacklibrary.json")
-    stage_cards(capture(tmp_path, monkeypatch), output)
+    reviewed_fixture(capture(tmp_path, monkeypatch), output, monkeypatch)
     record = json.loads(output.read_bytes())["cards"]["27"]
     assert unit_card(database, UNIT).blacklibrary is None
     monkeypatch.setitem(blacklibrary_cards.REVIEWED_CARDS, UNIT, ("27", "SM", record["capture_sha256"]))
@@ -230,8 +303,6 @@ def test_independent_capture_requires_reviewed_identity_without_legacy_detail(da
 
 @pytest.mark.parametrize("drift", ["hash", "source", "name", "faction", "chapter", "exclusion"])
 def test_independent_capture_rejects_identity_drift(database, tmp_path, monkeypatch, drift):
-    from db_compile import blacklibrary_cards
-
     output = database.with_suffix(".blacklibrary.json")
     stage_cards(capture(tmp_path, monkeypatch), output)
     snapshot = json.loads(output.read_bytes())
@@ -244,6 +315,7 @@ def test_independent_capture_rejects_identity_drift(database, tmp_path, monkeypa
                  "faction": "faction_zh", "chapter": "faction_zh"}[drift]
         record[field] = "星际战士" if drift == "chapter" else "changed"
     output.write_text(json.dumps(snapshot), encoding="utf8")
+    monkeypatch.setattr(blacklibrary_cards, "SNAPSHOT_SHA256", hashlib.sha256(output.read_bytes()).hexdigest(), raising=False)
     card = unit_card(database, UNIT)
     assert not card.blacklibrary and not card.blacklibrary_faction_labels
     assert card.abilities == unit_card(database, UNIT, "en").abilities

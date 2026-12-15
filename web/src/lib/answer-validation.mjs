@@ -41,6 +41,10 @@ function entityCard(value) {
     || !abilities(source.abilities) || !strings(source.keywords) || !strings(source.factionKeywords)
     || !strings(source.factionLabels))) return false;
   if (value.blacklibraryFactionLabels !== undefined && !strings(value.blacklibraryFactionLabels)) return false;
+  if (value.fieldSources !== undefined && (!Array.isArray(value.fieldSources)
+    || !value.fieldSources.every((item) => record(item)
+      && ["field", "label", "url", "sha256", "capturedAt"].every((key) => string(item[key]))
+      && (item.detail === null || optionalString(item.detail))))) return false;
   return Array.isArray(value.composition) && value.composition.every(rich)
     && (value.damaged === undefined || record(value.damaged) && string(value.damaged.w) && string(value.damaged.text));
 }

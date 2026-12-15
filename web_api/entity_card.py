@@ -234,6 +234,7 @@ def build_entity_card(
     source_text = None
     if community:
         zh_entries = []
+        faction_labels = community["labels"]
         source_text = BlackLibraryText(
             sourceId=community["id"], capturedAt=community.get("fetched_at"),
             abilities=[_community_ability(item) for item in community["entries"]],
@@ -272,7 +273,8 @@ def build_entity_card(
         melee=melee,
         abilities=_abilities(zh_entries, tool_result.get("abilities")),
         blacklibrary=source_text,
-        blacklibraryFactionLabels=tool_result.get("blacklibrary_faction_labels") or faction_labels or None,
+        blacklibraryFactionLabels=(faction_labels if community else
+                                   tool_result.get("blacklibrary_faction_labels") or faction_labels) or None,
         loadout=loadout,
         damaged=damaged,
         leads=leads,

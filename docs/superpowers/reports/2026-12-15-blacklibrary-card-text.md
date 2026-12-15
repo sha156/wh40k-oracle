@@ -38,7 +38,7 @@ Of 898 distinct source IDs, 877 passed. Seventeen lacked a verified response, tw
 & .\.venv\Scripts\python.exe -m scripts.stage_blacklibrary_cards --snapshot $capture --output "$candidate\wh40k.blacklibrary.json"
 ```
 
-3. Check the selected inventory, exclusions and output hash. The observed December 15 hashes are listed below. Any recapture requires a new review of the exclusions and totals.
+3. Check the selected inventory, exclusions and output hash. Any recapture requires a new review of the exclusions and totals. After review, update `SNAPSHOT_SHA256`, `EXCLUDED_SOURCES` and the two `REVIEWED_CACHE` exceptions in `db_compile/blacklibrary_cards.py` as needed. The runtime checks the file bytes against the independent digest. An unreadable, altered or malformed file suppresses unverified community abilities and labels. Excluded source IDs remain blocked even when the file is absent. The chat tool and Codex select labels from the same version.
 
 | Input or artifact | SHA-256 |
 |---|---|
