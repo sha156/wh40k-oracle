@@ -64,6 +64,18 @@ def _import_app():
 
 # ── ①③⑪ 查询类：wiki_engine 只读封装 ──────────────────────────────
 
+def _exact_enhancement_result(query, index, wiki_root, accept, db_path):
+    enhancements = [page for page in matching_enhancements(query, index, wiki_root) if accept(page)]
+    if len(enhancements) > 1:
+        return {'found': False, 'page': None, 'ambiguous': True,
+                'candidates': [f'{page.fm.detachment} / {page.fm.name_en}' for page in enhancements],
+                'note': '同名增强，请用分队名 / 增强名或准确 ID 查询。'}
+    if enhancements:
+        page = enhancements[0]
+        return _entity_page_result(page, {'canonical_id': page.fm.id, 'confidence': 'exact'}, db_path)
+    return None
+
+
 def search_wiki(query: str, wiki_root: Optional[Path] = None) -> Dict[str, Any]:
     """Return a canonical entity page or search indexed wiki titles and summaries."""
     wiki_root = wiki_root or WIKI_ROOT
@@ -71,8 +83,19 @@ def search_wiki(query: str, wiki_root: Optional[Path] = None) -> Dict[str, Any]:
     history = removed_rule_result(query, policy, DB_PATH)
     if history:
         return dict(history, results=[])
+
+    def accept(page):
+        filter_detachment_links(page, wiki_root, policy)
+        return current_page(page.fm, policy)
+
     resolved = entity_resolver(query)
     if resolved["confidence"] == "ambiguous":
+        if resolved.get("suggestions") and not resolved.get("candidates") and not resolved.get("identities"):
+            retired_alias = _get_default_resolver().resolve_retired_alias(query)
+            if not retired_alias or retired_alias.confidence != "ambiguous":
+                enhancement = _exact_enhancement_result(query, load_index(wiki_root), wiki_root, accept, DB_PATH)
+                if enhancement:
+                    return dict(enhancement, results=[])
         return {"found": True, "page": None, "results": [],
                 "resolved_via": resolved, "note": resolved["note"]}
 
@@ -80,10 +103,6 @@ def search_wiki(query: str, wiki_root: Optional[Path] = None) -> Dict[str, Any]:
     if not index:
         return {"found": False, "page": None, "results": [],
                 "note": "wiki/index.md 不存在或为空"}
-
-    def accept(page):
-        filter_detachment_links(page, wiki_root, policy)
-        return current_page(page.fm, policy)
 
     canonical_id = resolved["canonical_id"] if resolved["confidence"] == "exact" else None
     page = find_entity(query, index, wiki_root, exact=True, accept=accept)
@@ -688,14 +707,9 @@ def get_entity(
     canonical_id = resolved["canonical_id"] if confidence == "exact" else None
     suggestions_only = resolved.get('suggestions') and not resolved.get('candidates') and not reviewed_ambiguity
     if not canonical_id and (confidence != 'ambiguous' or suggestions_only):
-        enhancements = [p for p in matching_enhancements(name_or_id, index, wiki_root) if accept(p)]
-        if len(enhancements) > 1:
-            return {'found': False, 'page': None, 'ambiguous': True,
-                    'candidates': [f'{p.fm.detachment} / {p.fm.name_en}' for p in enhancements],
-                    'note': '同名增强，请用分队名 / 增强名或准确 ID 查询。'}
-        if enhancements:
-            page = enhancements[0]
-            return _entity_page_result(page, {'canonical_id': page.fm.id, 'confidence': 'exact'}, path)
+        enhancement = _exact_enhancement_result(name_or_id, index, wiki_root, accept, path)
+        if enhancement:
+            return enhancement
     direct_page = None
     if confidence != "ambiguous":
         direct_page = find_entity(name_or_id, index, wiki_root, exact=True, accept=accept)

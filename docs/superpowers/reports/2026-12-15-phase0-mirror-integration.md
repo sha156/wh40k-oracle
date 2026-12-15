@@ -12,15 +12,18 @@ The existing roster import used the earlier Prosecutors and Vigilators identitie
 
 The preview evidence filter now distinguishes a question about buying fewer units from a request for a defensive save. It evaluates the words following “save on” within the same clause. The mixed response keeps both the price and the requested preview evidence. The price-only response keeps its official price sources.
 
+The first combined review found two gaps. The model could receive an empty exact wiki result even when the tool returned the full page. Both exact lookup paths now group the same field citations and retain the full text and price schedule. A unique Chinese enhancement title also takes precedence over spelling suggestions in search. Exact unit identities and reviewed ambiguities retain priority. The defensive roll filter now recognizes spelled-out thresholds and distinguishes “save on a 2+” from “save on 2+ units.”
+
 ## Offline evidence
 
 | Check | Result |
 |---|---|
-| Combined fast tests with retained R7 inputs | 2,439 passed, zero skipped |
-| Bilingual price and staged-card integration | 173 passed on the combined copy |
+| Combined fast tests with retained R7 and November price inputs | 2,446 passed, zero skipped |
+| Bilingual price and staged-card integration | 190 passed on the combined copy |
 | Price and profile question replay before integration | 492 checks passed across two tools and two staged databases |
+| Revised chat replay | 276 checks each on the combined copy, F5 and F6, plus 198 on the price-only predecessor |
 | Roster regression | Passed on F5, F6, the earlier staging copy, the price-only copy and the combined database |
-| Full wiki message check | 40 staged bodies preserved, all 13 unit price schedules preserved |
+| Full wiki message check | Both `get_entity` and `search_wiki` preserved 40 staged bodies and all 13 unit price schedules |
 | API to rendered and restored cards | 26 views of 13 units, 134 source records |
 | Direct simulation | Both sides' sources visible on success and on an incomplete selection |
 | December ledger | 3,699 point rows, 335 detachment entries and 1,010 current unit schedules |

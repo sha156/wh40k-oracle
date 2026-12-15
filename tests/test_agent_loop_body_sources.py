@@ -3,7 +3,24 @@ from copy import deepcopy
 
 import pytest
 
-from agent.loop import AgentLoop
+from agent.loop import AgentLoop, _scope_preview
+
+
+@pytest.mark.parametrize("question, wants_profile", [
+    ("How many points do I save on 2+ Custodian Guard Sodality units?", False),
+    ("How much can I save on 2+ units of Custodian Guard Sodality?", False),
+    ("What do they save on two or more units in points?", False),
+    ("Do they save on a two plus, and how many points are they?", True),
+    ("What do they save on by default and how many points are they?", True),
+    ("How many points do I save on 2+ units and do they save on 2+ against other units?", True),
+    ("What is the cost and do they save on a roll of two or higher?", True),
+])
+def test_save_threshold_and_unit_count_have_distinct_source_scopes(question, wants_profile):
+    from db_compile.mirror11 import PREVIEW
+
+    prices = {"found": True, "points_only": True}
+    full = {"body_sources": [{"label": PREVIEW}], "price_evidence": prices}
+    assert _scope_preview(full, question) is (full if wants_profile else prices)
 
 
 class FailedSynthesis:

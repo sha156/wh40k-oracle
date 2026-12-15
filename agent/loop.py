@@ -498,12 +498,23 @@ def _published_price_note(record, cost=None):
     return f"（MFM 抓取日 {days.pop()}{tier}）"
 
 
+_SAVE_ROLL = re.compile(
+    r"\s+on\s+(?:an?\s+)?(?:(?:un)?modified\s+)?"
+    r"(?:(?:(?:dice|die|d6)\s+)?rolls?\b|"
+    r"(?:[1-6]|one|two|three|four|five|six)"
+    r"(?:['’]?s|es|\s*\+|[- ](?:plus|up)|\s+or\s+(?:higher|better|above|greater|more))?"
+    r"(?=\s*(?:$|[,?.!;:/()]|\b(?:and|but|if|when|against|vs|versus|in|on|at|for|from|with|without|"
+    r"before|after|by|outside|under|while|during|unmodified|\w+ly)\b)))",
+    re.I,
+)
+
+
 def _requests_defensive_save(question):
     for match in re.finditer(r"\bsaves?\b", question, re.I):
         before, after = question[:match.start()], question[match.end():]
         if re.search(r"(?:\b(?:armou?r|defensive|its|their|the|what|which)|['’]s|\d\+)\s+$", before, re.I):
             return True
-        if re.match(r"\s+on\s+(?:an?\s+)?(?:rolls?\s+of\s+)?[1-6](?:\s*\+|['’]?s\b|\s+plus\b)", after, re.I):
+        if _SAVE_ROLL.match(after):
             return True
         clause = re.split(r"[,?.!;/]|\b(?:and|or|but)\b", before, flags=re.I)[-1]
         roll = re.search(r"\b(on\s+)?(?:what|which)\s+(?:(?:dice|die|d6)\s+)?"
@@ -515,7 +526,7 @@ def _requests_defensive_save(question):
                 return True
             target = re.split(r"[,?.!;/]|\b(?:and|or|but)\b", after[on.end():], maxsplit=1, flags=re.I)[0].strip()
             if target and not re.match(
-                r"(?:\w+ly|unmodified|most of the time|in|at|for|vs\.?|versus|against|when|if|with|without|"
+                r"(?:\w+ly|unmodified|by default|most of the time|in|at|for|vs\.?|versus|against|when|if|with|without|"
                 r"before|after|under|while|outside|during|from|(?:an? |the )?(?:d6|dice|die|roll))\b", target, re.I
             ):
                 continue

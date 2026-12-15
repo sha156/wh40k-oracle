@@ -229,6 +229,14 @@ def test_localized_heading_matches_reviewed_identity(database, tmp_path, schedul
     ("What does Custodian Guard Sodality save on and how many points does it cost?", True),
     ("How many points does Custodian Guard Sodality cost and does it save on a 2+?", True),
     ("Does Custodian Guard Sodality save on 2s and what is its points cost?", True),
+    ("How many points does Custodian Guard Sodality cost and do they save on a roll of 2 or higher?", True),
+    ("How many points does Custodian Guard Sodality cost and do they save on a 2 or better?", True),
+    ("How many points does Custodian Guard Sodality cost and do they save on a two plus?", True),
+    ("How many points does Custodian Guard Sodality cost and what do they save on by default?", True),
+    ("Do Custodian Guard Sodality save on twos and how many points are they?", True),
+    ("Custodian Guard Sodality points and do they save on an unmodified roll of two?", True),
+    ("How many points do I save on two Custodian Guard Sodality units?", False),
+    ("What do they save on 2 or more Custodian Guard Sodality units in points?", False),
     ("Custodian Guard Sodality points/save?", True),
     ("Custodian Guard Sodality save and points cost?", True),
     ("What save does Custodian Guard Sodality have and how much does it cost?", True),
@@ -380,24 +388,31 @@ def test_legacy_roster_rejects_unverified_squad_bindings(database, staged_wiki):
             conn.rollback()
 
 
-def test_staged_wiki_lookup_and_wire_budget(database, staged_wiki):
+@pytest.mark.parametrize("tool", ["get_entity", "search_wiki"])
+def test_staged_wiki_lookup_and_wire_budget(database, staged_wiki, monkeypatch, tool):
     if not staged_wiki:
         return
     from wiki_engine.models import WikiPage
 
     resolver = EntityResolver(db_path=database)
+    monkeypatch.setattr(tools, "DB_PATH", database)
+    monkeypatch.setattr(tools, "_default_resolver", resolver)
     paths = (staged_wiki.parent / 'wiki-scoped.txt').read_text(encoding='utf8').splitlines()
     assert len(paths) == 40
     for path in paths:
         page = WikiPage.from_markdown((staged_wiki / path).read_text(encoding='utf8'))
         query = page.fm.name_zh if page.fm.type == 'enhancement' else page.fm.name_en
-        result = tools.get_entity(query, staged_wiki, resolver)
+        result = (tools.get_entity(query, staged_wiki, resolver) if tool == "get_entity"
+                  else tools.search_wiki(query, staged_wiki))
         assert result['page'].fm.id == page.fm.id
-        message = _render_loop_message(dict(role='tool', name='get_entity', content=result))
+        message = _render_loop_message(dict(role='tool', name=tool, content=result))
         wire = message['content'].split('\n', 1)[1]
         assert len(wire) <= 4000
         packed = json.loads(wire)
         assert packed['page'] == page.body
+        assert packed['identity']['id'] == page.fm.id
+        if tool == "search_wiki":
+            assert packed["results"] == []
         if page.fm.type == 'unit':
             assert packed['points_sources'] == result['points_sources']
             assert packed['body_sources']

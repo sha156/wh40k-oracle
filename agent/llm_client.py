@@ -601,7 +601,7 @@ def _render_loop_message(msg: Dict[str, Any]) -> Optional[Dict[str, str]]:
         )}
     if role == "tool":
         name = msg.get("name", "?")
-        if name == 'get_entity' and isinstance(content, dict):
+        if name in ('get_entity', 'search_wiki') and isinstance(content, dict):
             content = _scoped_page_payload(content)
         payload = content
         if not isinstance(content, str):
