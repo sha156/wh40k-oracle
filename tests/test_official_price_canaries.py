@@ -70,10 +70,11 @@ def test_helbrute_discloses_all_four_official_faction_prices(official_cache):
                 for code, slug in factions.items()}
     result = tools.get_datasheet("地狱兽", db_path=DB)
 
-    assert result["found"] is True
-    siblings = result["same_name_other_factions"]
-    assert len(siblings) == len(factions)
-    assert {row["faction"]: row["points"] for row in siblings} == expected
+    assert result['reason'] == 'ambiguous' and result['datasheet'] is None
+    assert set(result['candidates']) == {f'Helbrute ({fid})' for fid in factions}
+    for fid, price in expected.items():
+        sheet = tools.get_datasheet(f'Helbrute ({fid})', db_path=DB)
+        assert sheet['datasheet']['points_min'] == price
     assert expected == HELBRUTE_POINTS
 
 

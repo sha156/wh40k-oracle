@@ -53,18 +53,8 @@ _FORCE_TOOL_NUDGE = (
 # 在 LLM 看到候选之前就降级 classic——整条消歧路径成了死代码（gnhf 审查模块 5 HIGH）。
 _EMPTY_CHECKS: Dict[str, Callable[[Dict[str, Any]], bool]] = {
     "search_wiki": lambda r: not r.get("found"),
-    # `suggestions` 非空 = 「名字没解析到，但库里有几个长得像的」（模糊匹配静默错配的
-    # 修复通道）。这种返回**不是空手**：它带着「库里没有这个名字」这条实质信息 + 已标死
-    # 为猜测的近似名，模型必须据此如实作答。判它空会立刻降级经典链，模型反而看不到
-    # 这条信息、只能对着按相似词捞回来的片段自由发挥（与 #118 判空则丢失消歧信息同型）。
-    # 注意这个键**只**出现在「一个候选都没解析到」的那条路径上：真拼错/简称仍照旧走
-    # fuzzy/ambiguous，`_EMPTY_CHECKS` 对它们的判定逐字节不变。
-    "get_entity": lambda r: (not r.get("found")
-                             and r.get("reason") not in ("price_selector", "historical_only")
-                             and not r.get("ambiguous")
-                             and not r.get("suggestions")
-                             and (r.get("resolved_via") or {}).get("confidence")
-                             != "ambiguous"),
+    # Name lookups (get_entity, entity_resolver) always go back to the planner.
+    # The absence of an identity is useful even without spelling suggestions.
     # `get_keyword_definition` **故意不在此列**（2026-07-27，基准 #117）。它和
     # `entity_resolver` 一样是纯映射工具（关键词 → 术语页），「这个词没有术语页」本身
     # 就是实质信息；而降级会把**此前已查到的兵牌/实体结果一并丢弃**，只留 PDF 片段。
@@ -73,11 +63,6 @@ _EMPTY_CHECKS: Dict[str, Callable[[Dict[str, Any]], bool]] = {
     # 与库内事实（6 个关键词、无 Frame）相反，正是本题要考的诚实性反例。
     # 不降级并不等于够不到 PDF：rag_search 仍是模型手里的普通工具，
     # `_KEYWORD_NOT_FOUND_NOTE` 已明写「问规则含义就改用 rag_search」。
-    "entity_resolver": lambda r: (not r.get("canonical_id")
-                                  and not r.get("historical_record")
-                                  and not r.get("lifecycle")
-                                  and not r.get("candidates")
-                                  and not r.get("suggestions")),
     # 数值题优先走 get_datasheet；但俗名/集合名解析不到时必须立即降级 classic 兜底，
     # 否则 LLM 会反复空查后直接宣布「档案缺失」，反而不如老链路（回归 7 题的根因）。
     # ⚠️ 这里**故意不看** `suggestions`（与上面两个工具相反）：2026-07-27 实测过让近似名
@@ -144,6 +129,7 @@ class AgentResult:
     prior_evidence: Optional[PriorToolEvidence] = None
     unverified_search: bool = False
     answer_scopes: tuple[str, ...] = ()
+    verbatim: bool = False
 
     @property
     def chat_answer(self) -> str:
@@ -245,6 +231,10 @@ def _has_usable_evidence(tool_name: str, result: Any) -> bool:
     """
     if not isinstance(result, dict):
         return False
+    if tool_name == 'simulate_combat':
+        return bool(result.get('ok') and result.get('report'))
+    if tool_name == 'list_detachments':
+        return bool(result.get('found') and result.get('detachments'))
     if tool_name == "list_faction_units":
         return bool(_faction_inventory(result)[0])
     if tool_name == "rag_search":
@@ -318,7 +308,7 @@ def _name_lookup_scope(tool_name: str, args: Mapping[str, Any], result: Any) -> 
                       if isinstance(item, str) and item.strip() and len(item) <= 160]
             if labels:
                 return f"「{name}」有多个可能的匹配。请确认完整名称或阵营，例如{'、'.join(labels[:6])}。"
-    if (tool_name in ("get_entity", "entity_resolver") and resolution.get("confidence") == "none"
+    if (tool_name in ("get_entity", "entity_resolver") and resolution.get("confidence", "none") == "none"
             and not resolution.get("historical_record")) or (
             tool_name == "get_datasheet" and result.get("found") is False
             and result.get("reason") in (None, "ambiguous", "near_miss_only")):
@@ -565,6 +555,23 @@ def _evidence_facts(tool_name: str, result: Any, *, question: str = "",
     """Bounded facts for deterministic presentation when synthesis is incomplete."""
     if not isinstance(result, dict):
         return []
+    if tool_name == 'list_detachments' and result.get('detachments'):
+        rows = result['detachments']
+        facts = [f"{result['faction']} 的匹配对战分遣队共 {len(rows)} 个（官方 MFM，{result['date']}）。"]
+        for row in rows:
+            label = f"{row['name_zh']}（{row['name_en']}）" if row['name_zh'] else row['name_en']
+            rule = row['rule_name'] or '团策名称待核实'
+            facts.append(f"{label}（{row['dp']} 分遣点）：{rule}")
+        if result.get('wider_inventory_note'):
+            facts.append(result['wider_inventory_note'])
+        return facts
+    if tool_name == 'simulate_combat' and result.get('ok') and result.get('report'):
+        report = result['report']
+        phase = '射击' if result['phase'] == 'shooting' else '近战'
+        return [f"{result['attacker']} 对 {result['defender']}，模拟 {report['iterations']} 次{phase}攻击。",
+                f"平均伤害 {report['expected_damage']:.2f}，平均击杀 {report['expected_kills']:.2f}，"
+                f"消灭整队的概率 {report['wipe_probability']:.1%}。",
+                *filter(None, [result.get('warning'), *report.get('not_modeled', []), *report.get('bias_notes', [])])]
     if tool_name == "list_faction_units":
         return _faction_inventory(result)[0]
     facts: List[str] = []
@@ -841,6 +848,9 @@ def _evidence_sources(result: Dict[str, Any], *, tool_name: str = "") -> List[Di
     """Retain provided references, without inventing per-field provenance."""
     if tool_name == "list_faction_units":
         return _faction_inventory(result)[1]
+    if tool_name == 'list_detachments' and result.get('detachments'):
+        return [{'name': 'Munitorum Field Manual', 'url': result['detachments'][0]['source'],
+                 'section': f"{result['faction']} · {result['date']}"}]
     sources: List[Dict[str, Any]] = []
 
     def add(items: Any) -> None:
@@ -945,12 +955,62 @@ class AgentLoop:
             # Reject the entire action; never silently strip or coerce kwargs.
             raise PublicToolContractError("工具调用不符合公开参数契约，未执行")
 
+    def _direct_request(self, question: str) -> Optional[AgentResult]:
+        """Complete explicit list and bare matchup requests using the recorded tools."""
+        question = question.strip().rstrip('？?。')
+        listing = re.fullmatch(r'(?:请问)?(.{1,32}?)(?:的)?(?:有哪些|有几个|有多少个|列出)(?:团策|分遣队|分队)', question)
+        if listing and 'list_detachments' in self.tools:
+            result = self.tools['list_detachments'](faction=listing[1])
+            facts = _evidence_facts('list_detachments', result)
+            return AgentResult('\n\n'.join(facts) or result['note'], '查', ['list_detachments'],
+                               sources=_evidence_sources(result, tool_name='list_detachments'), verbatim=True)
+
+        profile = re.fullmatch(r'([^的，。？！,?\n]{2,48})的([^的，。？！,?\n]{2,64})属性', question)
+        if profile and {'entity_resolver', 'get_weapon_profile'} <= self.tools.keys():
+            identity = self.tools['entity_resolver'](name=profile[1])
+            rows = identity.get('identities') or []
+            if rows and all(row['match'] == 'legacy' for row in rows):
+                weapon = self.tools['get_weapon_profile'](name=profile[2])
+                carriers = {match['unit']['unit_id'] for match in weapon.get('matches', [])}
+                if carriers == {row['id'] for row in rows} and weapon.get('next_offset') is None:
+                    facts = _evidence_facts('get_weapon_profile', weapon)
+                    facts.insert(0, f'「{profile[1]}」为旧译名。按阵营列出已核实的武器档案。')
+                    return AgentResult('\n\n'.join(facts), '查', ['entity_resolver', 'get_weapon_profile'],
+                                       sources=_evidence_sources(weapon), verbatim=True)
+
+        pair = re.fullmatch(r'(?:(?:请)?模拟(?:一下)?\s*)?([^，。？！,?\n]+?)\s+(?:vs\.?|对战)\s+([^，。？！,?\n]+)',
+                            question, re.I)
+        if not pair:
+            pair = re.fullmatch(r'(?:请)?模拟(?:一下)?\s*([^，。？！,?\n]+?)\s*(?:打|对战)\s*([^，。？！,?\n]+)', question)
+        if not pair or not {'entity_resolver', 'simulate_combat'} <= self.tools.keys():
+            return None
+        if re.search(r'射击|近战|掩体|冲锋|回合|多少|点数|装备|\d+人', question):
+            return None
+        attacker, defender = (name.strip() for name in pair.groups())
+        calls = ['entity_resolver', 'entity_resolver']
+        subjects = [(name, self.tools['entity_resolver'](name=name)) for name in (attacker, defender)]
+        if any(not r.get('canonical_id') or r['confidence'] != 'exact' for _, r in subjects):
+            parts = []
+            for name, row in subjects:
+                if row.get('canonical_id') and row['confidence'] == 'exact':
+                    parts.append(f"已确认「{name}」是 {row['name_en']}。")
+                elif row.get('candidates'):
+                    parts.append(f"「{name}」对应多张兵牌，请选择：" + '、'.join(row['candidates']) + '。')
+                else:
+                    parts.append(f'尚未确认「{name}」，请提供完整兵牌名或阵营。')
+            return AgentResult(''.join(parts), '谋', calls, verbatim=True)
+        result = self.tools['simulate_combat'](attacker=attacker, defender=defender)
+        facts = _evidence_facts('simulate_combat', result)
+        return AgentResult('\n\n'.join(facts) or result['note'], '谋', [*calls, 'simulate_combat'], verbatim=True)
+
     def run(self, user_input: str, session: Optional[SessionContext] = None) -> AgentResult:
         session = session if session is not None else SessionContext()
-        intent = self._classify(user_input)
-
+        intent = DEFAULT_INTENT
         try:
-            result = self._run_tool_loop(user_input, intent, session.history)
+            result = self._direct_request(user_input) if not session.history else None
+            if result is None:
+                intent = self._classify(user_input)
+                result = self._run_tool_loop(user_input, intent, session.history)
         except Exception as exc:
             result = self._fallback(user_input, intent, tool_calls=[],
                                     reason=f"处理异常: {public_failure(exc).describe()}")
@@ -983,10 +1043,12 @@ class AgentLoop:
         evidence: list[tuple[str, list[str], list[dict]]] = []
         evidence_qualifiers: List[str] = []
         pending: dict[str, _PendingLookup] = {}
+        identities: dict[str, str] = {}
         required: list[str] = []
 
         def lookup_scopes() -> list[str]:
-            return [lookup.note for lookup in pending.values()]
+            known = list(identities.values()) if pending else []
+            return known + [lookup.note for lookup in pending.values()]
 
         def confirmed_evidence():
             facts, sources = [], []
@@ -1029,8 +1091,12 @@ class AgentLoop:
             return PriorToolEvidence("\n\n".join(sections), list(evidence_sources) if evidence_facts else [])
 
         def fallback(reason: str, calls: List[str]) -> AgentResult:
+            if pending and calls and calls[-1] in ('entity_resolver', 'get_entity'):
+                prior = prior_evidence()
+                return AgentResult(prior.text, intent, calls, degraded=True, sources=prior.sources,
+                                   prior_evidence=prior, unverified_search=True)
             return self._fallback(user_input, intent, calls, reason, prior_evidence=prior_evidence(),
-                                  unresolved_lookup=bool(pending))
+                                  unresolved_lookup=bool(pending), subjects=tuple(pending))
 
         def recover(reason: str, calls: Optional[List[str]] = None) -> AgentResult:
             trace = tool_calls if calls is None else calls
@@ -1147,6 +1213,12 @@ class AgentLoop:
             tool_calls.append(tool_name)
 
             _update_lookups(pending, tool_name, args, result)
+            if tool_name in ('entity_resolver', 'get_entity') and isinstance(result, dict):
+                identity = result.get('resolved_via') or result
+                if (isinstance(identity, dict) and identity.get('confidence') == 'exact'
+                        and identity.get('canonical_id') and identity.get('name_en')):
+                    name = args.get('name') or args.get('name_or_id')
+                    identities[_lookup_key(name)] = f"「{name}」已匹配 {identity['name_en']}。"
             if tool_name != "rag_search" and _is_empty_result(tool_name, result):
                 # Keep the existing late-miss recovery for verified evidence.
                 # A datasheet near miss, however, must not substitute a similar
@@ -1170,6 +1242,8 @@ class AgentLoop:
             if tool_name == "rag_search" and question_parts(user_input):
                 message["multipart_core_rules"] = True
             messages.append(message)
+            if tool_name in ('entity_resolver', 'get_entity') and pending and evidence:
+                messages.append({'role': 'user', 'content': _PRESERVE_EVIDENCE_NUDGE})
 
         if evidence:
             # A protected late miss can consume the last normal step. Give the
@@ -1205,6 +1279,7 @@ class AgentLoop:
     def _fallback(
         self, user_input: str, intent: str, tool_calls: List[str], reason: str,
         *, prior_evidence: Optional[PriorToolEvidence] = None, unresolved_lookup: bool = False,
+        subjects: tuple[str, ...] = (),
     ) -> AgentResult:
         rag_fn = self.tools.get("rag_search")
         passages: List[Dict[str, Any]] = []
@@ -1215,6 +1290,9 @@ class AgentLoop:
             try:
                 rag_result = public_tool_result("rag_search", rag_fn(user_input))
                 passages = rag_result.get("passages", [])
+                if subjects:
+                    passages = [p for p in passages if isinstance(p, dict) and any(
+                        _search_mentions(_lookup_key(p.get('text')), subject) for subject in subjects)]
                 if not passages:
                     # 审查 H1：rag_search 的 error=True 表示**检索管线/环境不可用**，
                     # 与「语料里没有」是两回事。降级答案是这条链路的最后一句话——
@@ -1233,6 +1311,8 @@ class AgentLoop:
         answer = self._synthesize_fallback_answer(passages, note, unavailable)
         sources = list(passages)
         if prior_evidence is not None:
+            if subjects and not passages and not unavailable:
+                prior_evidence = replace(prior_evidence, text=prior_evidence.text + '\n未找到与所问名称相关的原文。')
             answer = prior_evidence.prepend_to(answer)
             sources = prior_evidence.sources + [p for p in passages if p not in prior_evidence.sources]
         return AgentResult(answer=answer, intent=intent, tool_calls=tool_calls, degraded=True,

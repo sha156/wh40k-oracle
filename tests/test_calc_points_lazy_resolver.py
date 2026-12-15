@@ -69,7 +69,7 @@ def copied_db(tmp_path):
 
 @pytest.mark.parametrize("query,uid,cost,confidence", [
     ("Current Squad", "squad", 90, "exact"),
-    ("Current Squd", "squad", 90, "fuzzy"),
+    ("Current Squd", "Current Squd", None, "fuzzy"),
     ("Kaius Alpha", "kaius", 999, "exact"),
 ])
 def test_actual_name_and_fuzzy_resolution_use_copied_database(copied_db, monkeypatch, query, uid, cost, confidence):
@@ -78,9 +78,10 @@ def test_actual_name_and_fuzzy_resolution_use_copied_database(copied_db, monkeyp
     result = tools.calc_points(["squad", query], db_path=copied_db)["units"]
     assert result[0]["unit_id"] == "squad" and result[0]["points"] == 90
     assert result[1]["unit_id"] == uid and result[1]["points"] == cost
-    assert result[1]["resolved_via"]["confidence"] == confidence
     if confidence == "fuzzy":
-        assert tools._FUZZY_DECLARE_NOTE in result[1]["note"]
+        assert result[1]['unresolved'] and result[1]['suggestions'] == ['Current Squad']
+    else:
+        assert result[1]["resolved_via"]["confidence"] == confidence
     assert copied_db.read_bytes() == before
 
 

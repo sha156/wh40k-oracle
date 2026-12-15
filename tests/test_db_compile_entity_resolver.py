@@ -444,12 +444,12 @@ class TestUnitNameZhExactIndex:
         assert result.canonical_id is None and result.confidence == "ambiguous"
         assert set(result.candidates) == {"Rhino (SM)", "Rhino (CSM)"}
 
-    def test_existing_alias_still_wins_over_name_zh_bucket(self, tmp_path):
+    def test_existing_alias_keeps_both_faction_candidates(self, tmp_path):
         r = self._db(tmp_path, [
             ("000000954", "Helbrute", "地狱兽", "CSM", True),
             ("000002632", "Helbrute", "地狱兽", "WE", True)],
             aliases=[("地狱兽", "000002632")])
-        assert r.resolve("地狱兽").canonical_id == "000002632"
+        assert {row.id for row in r.resolve_candidates('地狱兽')} == {'000000954', '000002632'}
 
     def test_fabricated_name_gets_no_id(self, tmp_path):
         r = self._db(tmp_path, [("000001650", "Skorpius Dunerider", "蝎式沙丘运输车", "AdM", True)])
@@ -470,6 +470,6 @@ class TestUnitNameZhRealDb:
         assert (r.resolve("蝎式沙丘运输车").canonical_id, r.resolve("蝎式沙丘运输车").confidence) \
             == ("000001650", "exact")
         assert r.resolve("地狱剥皮机").canonical_id == "000001144"
-        assert r.resolve("地狱兽").canonical_id == "000002632"
+        assert {row.faction for row in r.resolve_candidates('地狱兽')} == {'CSM', 'WE', 'TS', 'DG'}
         for q in ("烈焰风暴巨龙", "冥灯装甲卫士", "Flamestorm Drake"):
             assert r.resolve(q).canonical_id is None

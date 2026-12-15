@@ -11,6 +11,7 @@ import difflib
 import json
 import re
 import sqlite3
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -80,6 +81,19 @@ _FACTION_UNIT_ALIASES = {
     ("AS", "战斗修女小队"): "BATTLE SISTERS SQUAD",
     ("AoI", "战斗修女小队"): "SISTERS OF BATTLE SQUAD",
 }
+
+
+@dataclass(frozen=True)
+class Candidate:
+    id: str
+    name_en: str
+    name_zh: Optional[str]
+    faction: Optional[str]
+    match: str
+    source: str
+
+
+_MODEL_CODE = re.compile(r'(?<![a-z0-9])xv[ -]?(\d+[a-z]*)(?![a-z0-9])', re.I)
 
 
 @dataclass(frozen=True)
@@ -222,6 +236,9 @@ class EntityResolver:
         self._unit_zh_exact: Dict[str, List[str]] = {}
         self._unit_zh_norm: Dict[str, List[str]] = {}
         self._unit_meta: Dict[str, Tuple[str, Optional[str], Optional[str]]] = {}
+        self._aliases: dict[str, dict[str, str]] = {}
+        self._legacy: dict[str, dict[str, str]] = {}
+        self._codes: dict[str, dict[str, str]] = {}
         # None ⇒ current membership unknown: never prefer one duplicate row.
         self._active_ids: Optional[frozenset] = None
         if db_path is not None and Path(db_path).exists():
@@ -237,6 +254,10 @@ class EntityResolver:
         self._retired_alias_norms = frozenset(
             _sep_normalized(alias) for alias in retired_alias_spellings())
 
+    def _index_codes(self, cid, label, source):
+        for code in _MODEL_CODE.finditer(unicodedata.normalize('NFKC', label or '')):
+            self._codes.setdefault(code[1].upper(), {}).setdefault(cid, source)
+
     def _load_unit_zh_index(self, db_path: Path) -> None:
         uri = db_path.resolve().as_uri() + "?mode=ro"
         with sqlite3.connect(uri, uri=True) as conn:
@@ -245,6 +266,20 @@ class EntityResolver:
                 return
             rows = conn.execute(
                 "SELECT id, name_en, name_zh, faction_id FROM units ORDER BY id").fetchall()
+            from db_compile.aliases import REVIEWED_SHORT_FORMS, historical_identities, unit_alias_rows
+            aliases = unit_alias_rows(conn)
+            if 'keywords_json' in cols:
+                for cid, raw in conn.execute("SELECT id,keywords_json FROM units WHERE keywords_json LIKE '%XV%'"):
+                    try:
+                        keywords = json.loads(raw)
+                    except ValueError:
+                        continue
+                    if isinstance(keywords, dict):
+                        keywords = keywords.get('keywords')
+                    if isinstance(keywords, list):
+                        for word in keywords:
+                            if isinstance(word, str):
+                                self._index_codes(cid, word, 'units.keywords_json')
             try:
                 from db_compile.active_units import active_unit_ids
                 self._active_ids = frozenset(active_unit_ids(conn))
@@ -252,6 +287,8 @@ class EntityResolver:
                 self._active_ids = None
         for cid, en, zh, faction in rows:
             self._unit_meta[cid] = (en, zh, faction)
+            self._index_codes(cid, en, 'units.name_en')
+            self._index_codes(cid, zh, 'units.name_zh')
             zh = (zh or "").strip()
             if not zh:
                 continue
@@ -259,6 +296,25 @@ class EntityResolver:
                                (self._unit_zh_norm, _sep_normalized(zh))):
                 if key:
                     index.setdefault(key, []).append(cid)
+
+        for alias, cid, source in aliases:
+            if cid in self._unit_meta and alias:
+                self._aliases.setdefault(alias.strip(), {})[cid] = source or 'aliases'
+                self._index_codes(cid, alias, source or 'aliases')
+        for alias, (base, name, faction, source) in REVIEWED_SHORT_FORMS.items():
+            for cid in self._aliases.get(base, {}):
+                if self._unit_meta[cid][::2] == (name, faction):
+                    self._aliases.setdefault(alias, {})[cid] = source
+        retired = retired_alias_spellings()
+        for alias, cid, name, faction, source in historical_identities():
+            if alias not in retired or self._unit_meta.get(cid, ())[::2] != (name, faction):
+                continue
+            # The old importer kept one faction per spelling. Retain every
+            # same-title interpretation without certifying a current price.
+            bucket = self._legacy.setdefault(_sep_normalized(alias), {})
+            for uid in self._en_buckets.get(name.upper(), [cid]):
+                if uid in self._unit_meta and self._unit_meta[uid][0].casefold() == name.casefold():
+                    bucket[uid] = f'2026-09-30 retirement snapshot / {source} / {cid}'
 
     def _index_reviewed_aliases(self) -> None:
         from db_compile.aliases import REVIEWED_AMBIGUOUS_ZH
@@ -410,8 +466,10 @@ class EntityResolver:
             scoped_keys = {_FACTION_UNIT_ALIASES[(fid, base)] for fid in factions
                            if (fid, base) in _FACTION_UNIT_ALIASES}
             zh_cid = self._zh_to_id.get(base) or self._zh_norm_to_id.get(_sep_normalized(base))
-            if zh_cid in self._id_to_en or scoped_keys:
+            known = [*self._aliases.get(base, {}), *self._unit_zh_exact.get(base, [])]
+            if zh_cid in self._id_to_en or scoped_keys or known:
                 ids = [c for k in sorted(scoped_keys) for c in self._en_buckets.get(k, [])]
+                ids = list(dict.fromkeys([*ids, *known]))
                 if zh_cid in self._id_to_en and zh_cid not in ids:
                     ids.append(zh_cid)
             else:
@@ -433,6 +491,71 @@ class EntityResolver:
             for c in (matches or ids)))
         return ResolveResult(None, None, "ambiguous" if matches else "none", candidates)
 
+    def _code_ids(self, name):
+        text = unicodedata.normalize('NFKC', name.strip())
+        match = _MODEL_CODE.search(text)
+        if not match:
+            return None
+        sources = self._codes.get(match[1].upper(), {})
+        if text[:match.start()] not in ('', '('):
+            return {}
+        suffix = text[match.end():].removeprefix(')').strip()
+        qualifier = re.fullmatch(r'(.*?)\(([^()]+)\)', suffix)
+        if qualifier:
+            suffix = qualifier[1].strip()
+        matches, family = {}, {}
+        for cid, source in sources.items():
+            en, zh, _ = self._unit_meta[cid]
+            label = _MODEL_CODE.sub('', zh or '').strip('() ').removesuffix('小队')
+            english = _MODEL_CODE.sub('', en).strip().casefold()
+            if not suffix or suffix in (label, label + '小队') or suffix.casefold() in (english, *english.split()):
+                matches[cid] = source
+            elif any(label.startswith(suffix[:i]) and label.endswith(suffix[i:])
+                     for i in range(2, len(suffix) - 1)):
+                family[cid] = source
+        # An omitted word can establish a shared family, never a unique variant.
+        if not matches and len(family) > 1:
+            matches = family
+        if qualifier:
+            return {cid: source for cid, source in matches.items()
+                    if qualifier[2].casefold() in self._unit_meta[cid][0].casefold().split()}
+        return matches
+
+    def resolve_candidates(self, name: str) -> list[Candidate]:
+        """Expose the match basis without promoting spelling guesses to identities."""
+        name = name.strip()
+        result = self.resolve(name)
+        ids = [result.canonical_id] if result.canonical_id else []
+        if result.confidence == 'ambiguous' and not result.suggestions:
+            for label in result.candidates:
+                resolved = self.resolve_faction_qualified(label)
+                if resolved and resolved.canonical_id:
+                    ids.append(resolved.canonical_id)
+        key = _sep_normalized(name)
+        legacy = self._retired_alias_targets.get(key, [])
+        historical = self._legacy.get(key, {})
+        if historical and not legacy and name not in self._unit_zh_exact:
+            ids = list(historical)
+        codes = self._code_ids(name) or {}
+        aliases = self._aliases.get(name, {})
+        rows = []
+        for cid in dict.fromkeys(ids):
+            en, zh, faction = self._unit_meta.get(cid, (self._id_to_en.get(cid), None, self._id_to_faction.get(cid)))
+            if result.confidence == 'fuzzy':
+                match, source = 'fuzzy', 'spelling similarity'
+            elif cid in legacy:
+                match, source = 'legacy', aliases.get(cid, 'corpus_policy.json / retired identity review')
+            elif cid in historical and name != zh:
+                match, source = 'legacy', historical[cid]
+            elif cid in codes and name not in (zh, en):
+                match, source = 'code', codes[cid]
+            elif cid in aliases and name != zh:
+                match, source = 'alias', aliases[cid]
+            else:
+                match, source = 'exact', 'units' if cid in self._unit_meta else 'datasheets'
+            rows.append(Candidate(cid, en, zh, faction, match, source))
+        return rows
+
     def resolve(self, name: str) -> ResolveResult:
         reviewed = self.resolve_reviewed_alias(name)
         if reviewed is not None:
@@ -451,6 +574,13 @@ class EntityResolver:
             retired_alias = self.resolve_retired_alias(name)
             if retired_alias is not None:
                 return retired_alias
+
+            aliases = self._aliases.get(name, {})
+            if aliases:
+                ids = list(dict.fromkeys([*aliases, *self._unit_zh_exact.get(name, [])]))
+                factions = {self._unit_meta[cid][2] for cid in ids}
+                if len(factions) > 1 or len(aliases) > 1 or name not in self._zh_to_id:
+                    return self._resolve_unit_zh_bucket(ids)
 
             cid = self._zh_to_id.get(name)
             if cid:
@@ -496,6 +626,16 @@ class EntityResolver:
 
         if _sep_normalized(name) in self._retired_alias_norms:
             return ResolveResult(None, None, "none")
+
+        codes = self._code_ids(name)
+        if codes is not None:
+            if len(codes) == 1:
+                cid = next(iter(codes))
+                return ResolveResult(cid, self._unit_meta[cid][0], 'exact')
+            if codes:
+                return ResolveResult(None, None, 'ambiguous', [self._unit_label(cid) for cid in codes])
+            guesses = difflib.get_close_matches(name, self._zh_to_id, n=3, cutoff=FUZZY_CUTOFF)
+            return ResolveResult(None, None, 'none', suggestions=guesses)
 
         # Enumerate all whole-word abbreviation candidates before difflib's
         # top-three window can hide Ministorum Priest behind Wolf/Iron Priest.
