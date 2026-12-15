@@ -510,11 +510,12 @@ def _published_price_note(record, cost=None):
 
 def _requests_preview_detail(result, question):
     if re.search(r"预览|兵牌|属性|移动|移速|耐伤|坚韧|豁免|领导|士气|目标控制|控点|[预公]告|"
-                 r"技能|能力|武器|装备|关键词|编成|规则|射程|伤害|穿甲|命中|攻击次数|效果|如何生效|"
-                 r"\b(?:abilit(?:y|ies)|weapons?|rules?|keywords?|loadout|composition|equipment|damage|attacks?)\b|"
-                 r"\bwhat\s+does\b.+\bdo\b|\b(?:preview|datasheet|profile|stats?|move(?:ment)?|leadership|toughness|"
+                 r"技能|能力|武器|装备|关键词|编成|规则|射程|力量|伤害|穿甲|命中|攻击次数|效果|如何生效|"
+                 r"\b(?:abilit(?:y|ies)|weapons?|rules?|keywords?|loadout|composition|equipment|strength|damage|attacks?)\b|"
+                 r"\bwhat\s+does\s+(?:(?!(?:costs?|points?|and|or)\b)[\w’'-]+\s+)+do\b|"
+                 r"\b(?:preview|datasheet|profile|stats?|move(?:ment)?|leadership|toughness|"
                  r"wounds?|saves?|invuln(?:erable)?|objective control)\b|"
-                 r"(?<![a-z])(?:M|T|Sv|W|Ld|OC|InvSv|BS|WS|AP)(?![a-z])", question, re.I):
+                 r"(?<![a-z'’])(?:M|T|Sv|W|Ld|OC|InvSv|BS|WS|AP|S)(?![a-z])", question, re.I):
         return True
     without_price_range = re.sub(r"\b(?:price|pricing|cost|points?)\s+ranges?\b|\brange\s+of\s+(?:prices|costs|points)\b",
                                  "", question, flags=re.I)
@@ -524,8 +525,10 @@ def _requests_preview_detail(result, question):
               for key in ("name_en", "name_zh")]
     body = getattr(result.get("page"), "body", "")
     if body:
-        titles.extend(re.findall(r"^- \*\*([^*\n]+)\*\*[：:]", body, re.M))
-    return any(isinstance(title, str) and title.strip() and title.casefold() in question.casefold() for title in titles)
+        titles.extend(re.findall(r"^- \*\*([^*\n]+)\*\*(?=[：:]|[ \t]*$)", body, re.M))
+    return any(isinstance(title, str) and title.strip()
+               and re.search(r"(?<![a-z])" + re.escape(title.strip()) + r"(?![a-z])", question, re.I)
+               for title in titles)
 
 
 def _scope_preview(result, question):

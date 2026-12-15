@@ -182,12 +182,19 @@ def test_localized_heading_matches_reviewed_identity(database, tmp_path, schedul
     ("Is Custodian Guard Sodality 230pts or 260pts?", False),
     ("Custodian Guard Sodality pricing?", False),
     ("What is the price range for Custodian Guard Sodality?", False),
+    ("What does Custodian Guard Sodality cost, and do I pay more for the fourth unit?", False),
+    ("What does Custodian Guard Sodality cost? Do I pay 230 or 260 points?", False),
+    ("Isn’t Custodian Guard Sodality 230 points?", False),
+    ("What's Custodian Guard Sodality's cost?", False),
     ("How many points does Custodian Guard Sodality cost, and what does Impenetrable Defence do?", True),
     ("Custodian Guard Sodality points and Guardian Spear range?", True),
+    ("Custodian Guard Sodality points and Guardian Spear strength?", True),
+    ("How many points is Custodian Guard Sodality, and does it have Deep Strike?", True),
+    ("禁军卫士兄弟会多少点，守护长矛力量多少？", True),
     ("禁军卫士兄弟会多少点，守护长矛射程多远？", True),
 ])
 def test_localized_guard_preview_scope_through_chat(database, tmp_path, tool, question, preview, staged_wiki, ledger_url):
-    title = "Custodian Guard Sodality" if question.isascii() else "禁军卫士兄弟会"
+    title = "Custodian Guard Sodality" if "Custodian Guard Sodality" in question else "禁军卫士兄弟会"
     resolver = EntityResolver(db_path=database, terms_path=tmp_path / "terms.json")
     lookups = {
         "get_entity": lambda name_or_id: tools.get_entity(name_or_id, wiki_root=staged_wiki or tmp_path, resolver=resolver),
@@ -206,7 +213,9 @@ def test_localized_guard_preview_scope_through_chat(database, tmp_path, tool, qu
         wire = _render_loop_message(message)["content"]
         if "Impenetrable Defence" in question:
             assert "Impenetrable Defence" in wire and "sustained hits" in wire.casefold()
-        if "Guardian Spear" in question or "射程" in question:
+        if "Deep Strike" in question:
+            assert "Deep Strike" in wire
+        if "Guardian Spear" in question or "守护长矛" in question:
             assert "Guardian Spear" in wire and "24" in wire
         if not preview:
             assert "Impenetrable Defence" not in wire and "Guardian Spear" not in wire
@@ -218,15 +227,20 @@ def test_localized_guard_preview_scope_through_chat(database, tmp_path, tool, qu
             assert ("官方预览" in answer.model_dump_json()) == preview
             assert any(cite.url == url for cite in answer.cites) == preview
             assert any(cite.url == ledger_url for cite in answer.cites)
+            if tool == "get_datasheet":
+                assert (answer.entity_card is not None) == preview
             if not preview:
                 assert answer.entity_card is None and "Guardian Spear" not in answer.model_dump_json()
         return
     source = trace.get_result(tool)["official_preview"]["source"]
+    if "Deep Strike" in question:
+        assert "Deep Strike" not in str(trace.get_result(tool)["official_preview"])
+        preview = False
     assert ("official_preview" in _render_loop_message(message)["content"]) == preview
     assert result.degraded and "官方点数" in result.answer
     assert ("官方预览" in result.answer) == (source in result.sources) == preview
     answer = format_answer(question, result, trace)
-    urls = {ledger_url} if question.isascii() else {ledger_url, prices.ZH_URL}
+    urls = {ledger_url} if title.isascii() else {ledger_url, prices.ZH_URL}
     assert {cite.url for cite in answer.cites} == urls | ({source["url"]} if preview else set())
     assert ("官方预览" in answer.model_dump_json()) == preview
 
