@@ -508,6 +508,26 @@ def _published_price_note(record, cost=None):
     return f"（MFM 抓取日 {days.pop()}{tier}）"
 
 
+def _requests_preview_detail(result, question):
+    if re.search(r"预览|兵牌|属性|移动|移速|耐伤|坚韧|豁免|领导|士气|目标控制|控点|[预公]告|"
+                 r"技能|能力|武器|装备|关键词|编成|规则|射程|伤害|穿甲|命中|攻击次数|效果|如何生效|"
+                 r"\b(?:abilit(?:y|ies)|weapons?|rules?|keywords?|loadout|composition|equipment|damage|attacks?)\b|"
+                 r"\bwhat\s+does\b.+\bdo\b|\b(?:preview|datasheet|profile|stats?|move(?:ment)?|leadership|toughness|"
+                 r"wounds?|saves?|invuln(?:erable)?|objective control)\b|"
+                 r"(?<![a-z])(?:M|T|Sv|W|Ld|OC|InvSv|BS|WS|AP)(?![a-z])", question, re.I):
+        return True
+    without_price_range = re.sub(r"\b(?:price|pricing|cost|points?)\s+ranges?\b|\brange\s+of\s+(?:prices|costs|points)\b",
+                                 "", question, flags=re.I)
+    if re.search(r"\branges?\b", without_price_range, re.I):
+        return True
+    titles = [entry.get(key) for entry in result.get("ability_index") or [] if isinstance(entry, dict)
+              for key in ("name_en", "name_zh")]
+    body = getattr(result.get("page"), "body", "")
+    if body:
+        titles.extend(re.findall(r"^- \*\*([^*\n]+)\*\*[：:]", body, re.M))
+    return any(isinstance(title, str) and title.strip() and title.casefold() in question.casefold() for title in titles)
+
+
 def _scope_preview(result, question):
     if not isinstance(result, dict):
         return result
@@ -517,13 +537,9 @@ def _scope_preview(result, question):
     if not scoped_body and not result.get("official_preview"):
         return result
     if not re.search(r"点数|分数|分值|点值|(?:多少|几|\d+)\s*[分点]|造价|费用|花费|价格|"
-                     r"\b(?:points?|pts?|prices?|costs?|mfm|how\s+much)\b", question, re.I):
+                     r"(?<![a-z])(?:points?|pts?|prices?|pricing|costs?|costing|mfm|how\s+much)(?![a-z])", question, re.I):
         return result
-    if re.search(r"预览|兵牌|属性|移动|移速|耐伤|坚韧|豁免|领导|士气|目标控制|控点|[预公]告|"
-                 r"技能|能力|武器|装备|关键词|编成|规则|\b(?:abilit(?:y|ies)|weapons?|rules?|keywords?|loadout|composition|equipment)\b|"
-                 r"\b(?:preview|datasheet|profile|stats?|move(?:ment)?|leadership|toughness|"
-                 r"wounds?|saves?|invuln(?:erable)?|objective control)\b|"
-                 r"(?<![a-z])(?:M|T|Sv|W|Ld|OC|InvSv)(?![a-z])", question, re.I):
+    if _requests_preview_detail(result, question):
         return result
     if scoped_body:
         return result.get("price_evidence") or {"found": False, "note": "未核实对应的官方点数。"}

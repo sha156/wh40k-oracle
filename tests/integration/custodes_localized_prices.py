@@ -13,7 +13,7 @@ import pytest
 from agent import tools
 from agent.context import SessionContext
 from agent.llm_client import _render_loop_message
-from agent.loop import AgentLoop, AgentResult, _evidence_facts
+from agent.loop import AgentLoop, AgentResult, _evidence_facts, _scope_preview
 from db_compile import custodes_prices as prices
 from db_compile import mirror11
 from db_compile.entity_resolver import EntityResolver
@@ -179,6 +179,12 @@ def test_localized_heading_matches_reviewed_identity(database, tmp_path, schedul
     ("禁军卫士兄弟会点数和移动力是多少？", True),
     ("Custodian Guard Sodality points?", False),
     ("Custodian Guard Sodality cost and abilities?", True),
+    ("Is Custodian Guard Sodality 230pts or 260pts?", False),
+    ("Custodian Guard Sodality pricing?", False),
+    ("What is the price range for Custodian Guard Sodality?", False),
+    ("How many points does Custodian Guard Sodality cost, and what does Impenetrable Defence do?", True),
+    ("Custodian Guard Sodality points and Guardian Spear range?", True),
+    ("禁军卫士兄弟会多少点，守护长矛射程多远？", True),
 ])
 def test_localized_guard_preview_scope_through_chat(database, tmp_path, tool, question, preview, staged_wiki, ledger_url):
     title = "Custodian Guard Sodality" if question.isascii() else "禁军卫士兄弟会"
@@ -195,7 +201,15 @@ def test_localized_guard_preview_scope_through_chat(database, tmp_path, tool, qu
     if staged_wiki:
         raw = trace.get_result(tool)
         url = next(s["url"] for s in raw["body_sources"] if s["label"] == mirror11.PREVIEW)
+        assert _scope_preview(raw, "Custodian Guard Sodality points and Impenetrable Defence?") is raw
         assert result.degraded and "230" in result.answer and "260" in result.answer
+        wire = _render_loop_message(message)["content"]
+        if "Impenetrable Defence" in question:
+            assert "Impenetrable Defence" in wire and "sustained hits" in wire.casefold()
+        if "Guardian Spear" in question or "射程" in question:
+            assert "Guardian Spear" in wire and "24" in wire
+        if not preview:
+            assert "Impenetrable Defence" not in wire and "Guardian Spear" not in wire
         for text in (_render_loop_message(message)["content"], result.answer, _evidence_digest(trace, question=question)):
             assert ("官方预览" in text) == preview
         assert any(source.get("url") == url for source in result.sources) == preview
