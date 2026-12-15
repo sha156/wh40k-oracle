@@ -451,7 +451,7 @@ def build_faction_facts(pairs: List[Pair]) -> Dict[str, Dict[str, Any]]:
 
 # frontmatter 里 version.source: official-db ⇒ 官方结构库（from_db）渲染页
 _OFFICIAL_DB_SRC_RE = re.compile(
-    r"^\s*source:\s*['\"]?official-db['\"]?\s*$", re.MULTILINE)
+    r"^\s*source:\s*['\"]?(?:official|scoped)-db['\"]?\s*$", re.MULTILINE)
 
 
 def _is_official_db_page(text: str) -> bool:

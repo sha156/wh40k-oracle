@@ -102,6 +102,19 @@ def _derive_cites(
             _add("核心规则术语", section="USR/关键词", term=term or "", wiki=wiki)
 
     # 结构库属性块
+    for tool in ('get_datasheet', 'get_entity', 'get_weapon_profile'):
+        for evidence in recorder.get_results(tool):
+            if not isinstance(evidence, dict) or not evidence.get('found'):
+                continue
+            fm = getattr(evidence.get('page'), 'fm', None)
+            term = (evidence.get('datasheet') or {}).get('name_en') or getattr(fm, 'name_en', '')
+            groups = {}
+            for source in evidence.get('body_sources') or evidence.get('sources') or []:
+                if isinstance(source, dict) and source.get('field') and source.get('label'):
+                    key = source['label'], source['url'], source.get('unit_id') or term
+                    groups.setdefault(key, []).append(source['field'])
+            for (label, url, subject), fields in groups.items():
+                _add(label, term=subject, url=url, section=', '.join(fields))
     for ds_res in recorder.get_results("get_datasheet"):
         if isinstance(ds_res, dict) and ds_res.get("found") and ds_res.get("datasheet"):
             ds = ds_res["datasheet"]

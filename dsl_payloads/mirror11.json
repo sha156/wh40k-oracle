@@ -1,0 +1,1346 @@
+{
+  "dsl_version": 1,
+  "requires_card_field_sources": true,
+  "entries": [
+    {
+      "table": "abilities",
+      "id": "000004239_a1",
+      "faction": "ORK",
+      "name_en": "Support",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004239_a2",
+      "faction": "ORK",
+      "name_en": "Waaagh!",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004239_a3",
+      "faction": "ORK",
+      "name_en": "That’ll Learn Ya (Once per battle round, per unit)",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "d2ddf93fdad5613ff74b9a152229491ec6ed56c0e6e7ec2261a6c9f2872d69d9"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004241_a1",
+      "faction": "ORK",
+      "name_en": "Damaged 6",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004241_a2",
+      "faction": "ORK",
+      "name_en": "Deadly Demise D6",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004241_a3",
+      "faction": "ORK",
+      "name_en": "Waaagh!",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004241_a4",
+      "faction": "ORK",
+      "name_en": "Mobile Arsenal",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e0b4e54995d88adca69d57b87d3ecfb9da76df7647680ea1e0c7742c61b32b3b"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004251_a1",
+      "faction": "AC",
+      "name_en": "Deep Strike",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "GW 官方预览 / official preview。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "GW 官方预览 / official preview",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004251_a2",
+      "faction": "AC",
+      "name_en": "Aegis of the Emperor",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "GW 官方预览 / official preview。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "GW 官方预览 / official preview",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004251_a3",
+      "faction": "AC",
+      "name_en": "Martial Ka’tah",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "GW 官方预览 / official preview。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "GW 官方预览 / official preview",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004251_a4",
+      "faction": "AC",
+      "name_en": "Impenetrable Defence",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "GW 官方预览 / official preview。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "GW 官方预览 / official preview",
+        "text_sha256": "de7cbb3870fcf1c4a73a754366fbc16fcc62d2845d57b1130b2f4844eeef41dc"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004251_a5",
+      "faction": "AC",
+      "name_en": "Vexilla",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "GW 官方预览 / official preview。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "GW 官方预览 / official preview",
+        "text_sha256": "c583a566f4a9e10ed85127b65bc90b7e13b1864d838ba1d9e968970e578ac15b"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004252_a1",
+      "faction": "AC",
+      "name_en": "Daughters of the Abyss",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004252_a2",
+      "faction": "AC",
+      "name_en": "Purity of Execution",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "81ae500529b09506420b632c3f6eec3d0b2c59513016ed90008ea2e8c52555c1"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004253_a1",
+      "faction": "AC",
+      "name_en": "Deep Strike",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004253_a2",
+      "faction": "AC",
+      "name_en": "Aegis of the Emperor",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004253_a3",
+      "faction": "AC",
+      "name_en": "Martial Ka’tah",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004253_a4",
+      "faction": "AC",
+      "name_en": "Take Wing",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "6c2180282747fbff5105d6bb5a0805d0fb391c8c734b098cac775503a4cc8ba0"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004253_a5",
+      "faction": "AC",
+      "name_en": "Neutronium Cascade Mine (Once per battle, per unit)",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "1fa392008fbeb92e9bcdf4f958fa38810f2f28a31ea51da47931e3ea47572ace"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004253_a6",
+      "faction": "AC",
+      "name_en": "Swift Ruin (Once per phase, per army)",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "cbd2fb2c733958e051dcdea2ba6588669e6f1b6111ce121f85af4b4c7f2fffb1"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004254_a1",
+      "faction": "AC",
+      "name_en": "Deep Strike",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004254_a2",
+      "faction": "AC",
+      "name_en": "Aegis of the Emperor",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004254_a3",
+      "faction": "AC",
+      "name_en": "Martial Ka’tah",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004254_a4",
+      "faction": "AC",
+      "name_en": "Dread Foe",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "52c941bce66c2463bd656910e2c7fc52bddcf4dcbd08fcb683e958070723f6d1"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004255_a1",
+      "faction": "AC",
+      "name_en": "Deep Strike",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004255_a2",
+      "faction": "AC",
+      "name_en": "Aegis of the Emperor",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004255_a3",
+      "faction": "AC",
+      "name_en": "Martial Ka’tah",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004255_a4",
+      "faction": "AC",
+      "name_en": "Stand Vigil",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "4fcca14b8ab74ee93f9992f338309d5bd184b8b3688f7b4c9e8fe9ab358ba651"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004255_a5",
+      "faction": "AC",
+      "name_en": "Praesidium Shield",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "b8dc937c5d2039c7d69d31c217bae77b9468ecd986d872e24c6bfda96cbf1e1e"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004255_a6",
+      "faction": "AC",
+      "name_en": "Vexilla",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "715c9b6e3b352b2253fc8e1a9d4a245ba91200fc01479ec23ed03d6aa8a7df75"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004256_a1",
+      "faction": "AC",
+      "name_en": "Scouts 7\"",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004256_a2",
+      "faction": "AC",
+      "name_en": "Daughters of the Abyss",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004256_a3",
+      "faction": "AC",
+      "name_en": "Sanctified Flames",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "d6170b321a20c5e8901da21a92b444b3e0ec68d01934b8c5de7f4b189b5292f9"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004257_a1",
+      "faction": "AC",
+      "name_en": "Deep Strike",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004257_a2",
+      "faction": "AC",
+      "name_en": "Aegis of the Emperor",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004257_a3",
+      "faction": "AC",
+      "name_en": "Martial Ka’tah",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004257_a4",
+      "faction": "AC",
+      "name_en": "Death Blow",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "c9fca65856c4832420ae57b809a4c36f7dc101598e2c8987f81d9d1c88c0f117"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004258_a1",
+      "faction": "AC",
+      "name_en": "Daughters of the Abyss",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004258_a2",
+      "faction": "AC",
+      "name_en": "Deft Parry",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "870b97b6101981046126644037d5a4ebbb3c5e64530d734920dc535e1362afde"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004259_a1",
+      "faction": "AC",
+      "name_en": "Deep Strike",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004259_a2",
+      "faction": "AC",
+      "name_en": "Aegis of the Emperor",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004259_a3",
+      "faction": "AC",
+      "name_en": "Martial Ka’tah",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004259_a4",
+      "faction": "AC",
+      "name_en": "Reap a Terrible Tally",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e267871322fa509a9007f3d32255f52947154d0b14eba45b0ea89c11cbb278d2"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004261_a1",
+      "faction": "AC",
+      "name_en": "Damaged 5",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004261_a2",
+      "faction": "AC",
+      "name_en": "Deadly Demise D3",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004261_a3",
+      "faction": "AC",
+      "name_en": "Deep Strike",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004261_a4",
+      "faction": "AC",
+      "name_en": "Aegis of the Emperor",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004261_a5",
+      "faction": "AC",
+      "name_en": "Advanced Firepower",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "0eb8ea3f4e79b06319bac627b0093a4ef13663137701351697bee5c3b7efd203"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004262_a1",
+      "faction": "AC",
+      "name_en": "Deep Strike",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004262_a2",
+      "faction": "AC",
+      "name_en": "Aegis of the Emperor",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004262_a3",
+      "faction": "AC",
+      "name_en": "Martial Ka’tah",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004262_a4",
+      "faction": "AC",
+      "name_en": "Take Wing",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "6c2180282747fbff5105d6bb5a0805d0fb391c8c734b098cac775503a4cc8ba0"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004262_a5",
+      "faction": "AC",
+      "name_en": "Neutronium Cascade Mine (Once per battle, per unit)",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "1fa392008fbeb92e9bcdf4f958fa38810f2f28a31ea51da47931e3ea47572ace"
+      }
+    },
+    {
+      "table": "abilities",
+      "id": "000004262_a6",
+      "faction": "AC",
+      "name_en": "Strike from the Skies",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "df44eb5da99bd44a8adc8855a8b17ef9993d9b5cbe968089da394f4e36d65bd5"
+      }
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-1-kill-kommanda",
+      "faction": "ORK",
+      "name_en": "Kill Kommanda",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "25b03afe9ca64daa4e302e13c7f01e6cfda808bbf53e3f7ed329647beabe37cb"
+      },
+      "detachment": "Taktikal Brigade"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-1-throat-slittas",
+      "faction": "ORK",
+      "name_en": "Throat-slittas",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "eb60663db0b17a48ba9b09374e118d6f0d12a03df604ce783325a952f276d876"
+      },
+      "detachment": "Taktikal Brigade"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-10-it-came-from-da-drops",
+      "faction": "ORK",
+      "name_en": "It Came from da Drops",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "04379a71f368de21130bdc04fa135ae9c3130e37a35c7efc19d74bf0a99d5ecd"
+      },
+      "detachment": "Da Big Hunt"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-11-competitive-streak",
+      "faction": "ORK",
+      "name_en": "Competitive Streak",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "e80a12435f2d64c1996376e64c63451c2b6b4d3a4d68523a582bcb55f743216a"
+      },
+      "detachment": "Kult of Speed"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-11-smoky-gubbinz",
+      "faction": "ORK",
+      "name_en": "Smoky Gubbinz",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "24c17bbc3a2b1c4096fea9fb9c725e6c7d23ef093cc127f1bba136bf87b3d7d2"
+      },
+      "detachment": "Kult of Speed"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-12-cybork-boosta",
+      "faction": "ORK",
+      "name_en": "Cybork Boosta",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "c2f342a0759c9097faad8f1d1a5f50831560dd611433d5c295a2d36a5a093f1b"
+      },
+      "detachment": "Dread Mob"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-13-ardboyz",
+      "faction": "ORK",
+      "name_en": "’Ardboyz",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "ce39bf1d4f88cc4be5e038f362ee0d30328672b6cb9d5ea4fecccb3acb35a4c3"
+      },
+      "detachment": "Green Tide"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-14-tellyporta-boss",
+      "faction": "ORK",
+      "name_en": "Tellyporta Boss",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "1971811b221ea76791fbbbc8e3f595ab2b89f0e271f713dd4941514fb25408fa"
+      },
+      "detachment": "Bully Boyz"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-14-wimp-kickaz",
+      "faction": "ORK",
+      "name_en": "Wimp-kickaz",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "8b15a1cdceef258f4832d1bd2f2c48c7d86d4b60eba467f2f6ca06d67cbcb95f"
+      },
+      "detachment": "Bully Boyz"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-2-boss-boomer",
+      "faction": "ORK",
+      "name_en": "Boss Boomer",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "88146b434fcc3510c0ff273ae10ac43770c72b73d1dba3517fa1dedb3ab6436b"
+      },
+      "detachment": "Blitz Brigade"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-2-targetin-gizmos",
+      "faction": "ORK",
+      "name_en": "Targetin’ Gizmos",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "24f8907a90729d66e404bb22afd68fe713fcec058161459220942110bc388e42"
+      },
+      "detachment": "Blitz Brigade"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-3-kaptin-s-hat",
+      "faction": "ORK",
+      "name_en": "Kaptin’s Hat",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "7e33884e89445fb0012007998b4545db28e3d7f7c5cb6aae5e673cc66ed4f0b4"
+      },
+      "detachment": "Wreckas"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-3-supa-snazz-dakka",
+      "faction": "ORK",
+      "name_en": "Supa-snazz Dakka",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "7fb1e0b026c58c4e53d356e719bda5c8eb50c27598be3322987fadcde162ddd4"
+      },
+      "detachment": "Wreckas"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-6-enhanced-runt-maw",
+      "faction": "ORK",
+      "name_en": "Enhanced Runt-maw",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "bf975eb9e864783b0a1e9a6fdf160b4ca0f57467e1e4e16a528d76aa17b4d746"
+      },
+      "detachment": "Madcap Meks"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-6-mekwaaagh-mastermind",
+      "faction": "ORK",
+      "name_en": "Mekwaaagh! Mastermind",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "3a54b0a82fe0b8d0dba66f617b90cc4cc6f8fdd47d54396cf9aa3fb69fd6d7ce"
+      },
+      "detachment": "Madcap Meks"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-6-temperamental-shokka",
+      "faction": "ORK",
+      "name_en": "Temperamental Shokka",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "a846b6785b61732935318731e452f9dc9d2e3d0152d8da12b69d623057ebc147"
+      },
+      "detachment": "Madcap Meks"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-7-brutal-but-kunnin",
+      "faction": "ORK",
+      "name_en": "Brutal But Kunnin’",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "8e85af4ca205e96eebfb4e6f71b99090430a41a4d935d70b9710159b745bf856"
+      },
+      "detachment": "Brute Bosses"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-7-da-gobshot-thunderbuss",
+      "faction": "ORK",
+      "name_en": "Da Gobshot Thunderbuss",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "f35a435faf3fe2637f95f590411a33d03a4111bb63b669c5e00f44f25f6b240a"
+      },
+      "detachment": "Brute Bosses"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-7-morgog-s-finkin-cap",
+      "faction": "ORK",
+      "name_en": "Morgog’s Finkin’ Cap",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "4bf81c55b0d766ce0937c7eb88721a7269cd79151867d93a3df5499bdc1be5f1"
+      },
+      "detachment": "Brute Bosses"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-7-proper-killy",
+      "faction": "ORK",
+      "name_en": "Proper Killy",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "1380bf5eac52577631f026233e4a3f79e8dd31a302ee61032ebd0dea9215674a"
+      },
+      "detachment": "Brute Bosses"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-7-surly-as-a-squiggoth",
+      "faction": "ORK",
+      "name_en": "Surly as a Squiggoth",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "46103a8a9842a3ef5bdd1bbffba3b1d66382c72a1fc78e5c676beee7386077e3"
+      },
+      "detachment": "Brute Bosses"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-8-flyboss",
+      "faction": "ORK",
+      "name_en": "Flyboss",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "97fa843dfc046a108bea5a7c85ae8770bfba7a9c995439f7185978bf788bb409"
+      },
+      "detachment": "Flyboyz"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-8-impulsive-recon",
+      "faction": "ORK",
+      "name_en": "Impulsive Recon",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "b907557ef6d9fc1d0b72cb8155797032879df3b7b69e91be3db3645345420b3f"
+      },
+      "detachment": "Flyboyz"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-9-da-krunch",
+      "faction": "ORK",
+      "name_en": "Da Krunch",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "c53513d5a010f371540c5c26334092e0b50ecad62fa761c28e2de796ea7ff15c"
+      },
+      "detachment": "Wurrband"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-9-eadbanger",
+      "faction": "ORK",
+      "name_en": "’Eadbanger",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "901cb74b823ab4f0a575a10bd0428bea662cfbd0cb3f7ae8af6cda2659056fc1"
+      },
+      "detachment": "Wurrband"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-9-warphead",
+      "faction": "ORK",
+      "name_en": "Warphead",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "bf2d329501e6c8a712fbe16be488fcf32e69979b2ca7f7e7adbca955c4812ee1"
+      },
+      "detachment": "Wurrband"
+    },
+    {
+      "table": "enhancements",
+      "id": "mirror11-Enhancements-da-boss-is-watchin",
+      "faction": "ORK",
+      "name_en": "Da Boss Is Watchin’",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "社区镜像，非官方 / community mirror, not official。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "社区镜像，非官方 / community mirror, not official",
+        "text_sha256": "5a8e9e4d6651038ff5ddd4e49a1ecfa82c54a9fcc96801e2894feb7a6b98aba4"
+      },
+      "detachment": "War Horde"
+    },
+    {
+      "table": "enhancements",
+      "id": "official-preview-ork-dreadherder",
+      "faction": "ORK",
+      "name_en": "Dreadherder",
+      "side": "attacker",
+      "status": "not_modeled",
+      "effects": [],
+      "not_modeled_notes_zh": [
+        "GW 官方预览 / official preview。本次仅收录规则，未验证模拟器阶段与触发条件。"
+      ],
+      "provenance": {
+        "source": "GW 官方预览 / official preview",
+        "text_sha256": "f5d75ecb0727ef29e7cb13596b6197dfbe5327272e476af63fcd5485e691ed5e"
+      },
+      "detachment": "Dread Mob"
+    }
+  ]
+}

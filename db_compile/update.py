@@ -622,6 +622,11 @@ def stage_f4_custodes_history(cfg: UpdateConfig) -> StageResult:
     from db_compile.f4_custodes_history import apply_history
 
     count = apply_history(cfg.db)
+    if (cfg.db.parent / 'mirror11.path').exists():
+        from db_compile.mirror11 import restore
+        mirror = restore(cfg)
+        return StageResult('f4_custodes_history', True, f'Custodes history: {count}, mirror: {mirror}',
+                           detail={'decisions': count, 'mirror': mirror})
     return StageResult("f4_custodes_history", True, f"Custodes history decisions: {count}",
                        detail={"decisions": count})
 

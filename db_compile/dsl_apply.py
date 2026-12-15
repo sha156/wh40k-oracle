@@ -127,6 +127,30 @@ def _materialize_row(conn, entry, raw, report, slim) -> None:
     report["changes"].append({**slim, "status": entry.status, "materialized": True})
 
 
+def verify_staged_entries(conn, data):
+    """Disclosure-only rules must have exact body pins and no executable effects."""
+    from engines.simulator.dsl import parse_entry
+
+    expected = {('abilities', uid) for uid, in conn.execute(
+        "SELECT id FROM abilities WHERE owner_id IN (SELECT entity_id FROM card_field_sources WHERE field='abilities')")}
+    expected.update(('enhancements', uid) for uid, in conn.execute(
+        "SELECT id FROM enhancements WHERE id LIKE 'mirror11-%' OR id='official-preview-ork-dreadherder'"))
+    for raw in data['entries']:
+        entry = parse_entry(dict(raw, dsl_version=data['dsl_version']))
+        key = (entry.table, entry.row_id)
+        if key not in expected:
+            raise ValueError('Unexpected or duplicate staged DSL identity: ' + entry.row_id)
+        expected.remove(key)
+        column = _PROJECTION_TABLES[entry.table]
+        row = conn.execute(f'SELECT {column},dsl_status,effect_dsl_json FROM {entry.table} WHERE id=?',
+                           (entry.row_id,)).fetchone()
+        if (row[1:] != ('not_modeled', None) or entry.status != 'not_modeled'
+                or _fingerprint(row[0]) != entry.provenance['text_sha256']):
+            raise ValueError('Staged DSL source drift: ' + entry.row_id)
+    if expected:
+        raise ValueError(f'Missing staged DSL rows: {sorted(expected)}')
+
+
 def apply_dsl(db_path, payload_dir) -> Dict:
     """把 payload_dir 下全部 *.json 真源投影进库，返回结构化报告。"""
     from engines.simulator.dsl import parse_entry  # 校验唯一真源，坏载荷 raise
@@ -143,6 +167,15 @@ def apply_dsl(db_path, payload_dir) -> Dict:
         _ensure_dsl_columns(conn, "enhancements")   # 旧库补列（幂等）
         for f in files:
             data = json.loads(f.read_text(encoding="utf-8"))
+            if data.get('requires_card_field_sources'):
+                # These are disclosure-only records. Never overwrite a GW preview
+                # or attach a simulator effect to a staged rule.
+                if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='card_field_sources'").fetchone():
+                    continue
+                verify_staged_entries(conn, data)
+                report['already'] += len(data['entries'])
+                report['by_status']['not_modeled'] += len(data['entries'])
+                continue
             for raw in data.get("entries", []):
                 raw = dict(raw)
                 raw.setdefault("dsl_version", data.get("dsl_version"))
