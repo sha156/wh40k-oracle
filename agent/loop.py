@@ -516,19 +516,22 @@ def _save_roll_target(clause, target):
     if re.search(r"\bhow\s+(?:much|many\s+(?:points?|pts?))\b", clause, re.I):
         return False
     remainder = target[match.end():].strip()
+    alternative = False
+    while separator := re.match(r"or\s+", remainder, re.I):
+        other = _SAVE_ROLL.match(remainder, separator.end())
+        if not other or not (other["threshold"] or other["roll"]):
+            break
+        alternative = True
+        remainder = remainder[other.end():].strip()
     if re.match(r"(?:(?!against\b|vs\b|versus\b|in\b|when\b|if\b|with\b|for\b|on\b|at\b|rolls?\b)"
                 r"[\w'’-]+\s+)*(?:units?|models?|squads?|copies|purchases?|points?|pts?)\b", remainder, re.I):
         return False
-    if re.match(r"or\s+(?:an?\s+)?(?:[1-6]|one|two|three|four|five|six)\s*"
-                r"(?:\+|plus|higher|better|above|greater|more)(?!\w)\s+"
-                r"(?:units?|models?|squads?|copies|purchases?)\b", remainder, re.I):
-        return False
+    if alternative:
+        return True
     if (not match["article"] and re.fullmatch(r"\+|or\s+more", (match["threshold"] or "").strip(), re.I)
             and re.search(r"\bwhat\s+(?:can|do|would|could|will)\s+(?:I|we|you)\s*$", clause, re.I)
             and not re.match(
                 r"(?:dice|die|d6)\s+rolls?\b|rolls?\b|on\s+(?:an?\s+)?(?:dice|die|d6)\b|"
-                r"or\s+(?:an?\s+)?(?:[1-6]|one|two|three|four|five|six)\s*"
-                r"(?:\+|plus|higher|better|above|greater|more)(?!\w)|"
                 r"against\b|vs\b|versus\b|(?:even\s+)?in\s+cover\b", remainder, re.I)):
         return False
     return bool(match["threshold"] or match["article"] or

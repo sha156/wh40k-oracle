@@ -21,7 +21,7 @@ The first combined review found two gaps. The model could receive an empty exact
 | Combined fast tests with retained R7 and November price inputs | 2,466 passed, zero skipped |
 | Bilingual price and staged-card integration | 190 passed on the combined copy |
 | Price and profile question replay before integration | 492 checks passed across two tools and two staged databases |
-| Revised chat replay | 316 checks each on the combined copy, F5 and F6, plus 238 on the price-only predecessor |
+| Revised chat replay | 352 checks each on the combined copy, F5 and F6, plus 274 on the price-only predecessor. The 1,186 prior rows remained identical and 144 new rows passed. |
 | Roster regression | Passed on F5, F6, the earlier staging copy, the price-only copy and the combined database |
 | Full wiki message check | Both `get_entity` and `search_wiki` preserved 40 staged bodies and all 13 unit price schedules |
 | API to rendered and restored cards | 26 views of 13 units, 134 source records |
@@ -29,7 +29,7 @@ The first combined review found two gaps. The model could receive an empty exact
 | December ledger | 3,699 point rows, 335 detachment entries and 1,010 current unit schedules |
 | Bilingual card scan | 881 cards with Chinese ability text, 129 with English originals, matching stats and prices |
 | Chinese text capture | 877 accepted source records, 21 exclusions and 1,913 staged ability entries |
-| Defensive-save scope regression | 79 focused tests and 62 reviewer cases passed. The added explicit-roll and mixed-order cases pass, while all 1,114 previous replay results stayed identical across the 1,186 checks. |
+| Defensive-save scope regression | 84 focused tests, 114 two-formatter controls and the final alternative-threshold cases passed. The 1,186 prior replay rows remained identical, with 144 new rows passing across both lookup paths. |
 
 Run `tests/test_current_price_consistency.py` and `tests/test_roster_black_library.py` for the pricing regressions. The separate `tests/integration/custodes_localized_prices.py` needs `CUSTODES_CAPTURE_DIR`, `CUSTODES_PRICE_DB` and the staged wiki under `CUSTODES_STAGED_WIKI` for its full coverage. Use the price-only predecessor without the wiki to exercise the earlier schema.
 
