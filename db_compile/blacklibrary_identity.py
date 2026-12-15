@@ -15,6 +15,21 @@ from pathlib import Path
 from typing import Iterable, Mapping, Optional
 
 
+SOURCE_FACTIONS = {
+    "AC": ("帝皇禁军", "禁军"), "AdM": ("机械修会", "机械神教"),
+    "AE": ("艾达灵族", "艾尔达"), "AM": ("星界军", "帝国卫队"),
+    "AoI": ("帝国特勤", "帝国密探"), "AS": ("修女会", "战斗修女"),
+    "CD": ("混沌恶魔",), "CSM": ("混沌星际战士",), "DG": ("死亡守卫",),
+    "DRU": ("黑暗灵族",), "EC": ("帝皇之子", "皇帝之子"),
+    "GC": ("基因窃取者", "基因窃取者教派"), "GK": ("灰骑士",),
+    "LoV": ("沃坦联盟",), "NEC": ("太空死灵", "死灵"), "ORK": ("欧克蛮人", "兽人"),
+    "QI": ("帝国骑士",), "QT": ("混沌骑士",), "TAU": ("钛帝国",), "TL": ("泰坦修会", "泰坦军团"),
+    "TS": ("千子",), "TYR": ("泰伦虫族",), "WE": ("吞世者",),
+    "SM": ("星际战士", "圣血天使", "太空野狼", "死亡守望", "黑暗天使", "黑色圣堂",
+           "帝国之拳", "暗鸦守卫", "极限战士", "火蜥蜴", "白色疤痕", "钢铁之手"),
+}
+
+
 # source ID: (normalized English family, source faction, canonical ID, faction,
 #             requires a newly verified capture)
 _REVIEWED = {

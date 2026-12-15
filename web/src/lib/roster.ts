@@ -3,6 +3,8 @@
  * 本文件是唯一真源，后端 web_api/contract.py 的 Roster/Out 模型逐字段镜像它。
  */
 
+import { request } from "./api-errors.mjs";
+
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE?.replace(/\/$/, "") ?? "http://localhost:8000";
 
@@ -155,8 +157,7 @@ export interface CritiqueReport {
 }
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const resp = await fetch(`${API_BASE}${path}`, { signal });
-  if (!resp.ok) throw new Error(`后端返回 ${resp.status}`);
+  const resp = await request(`${API_BASE}${path}`, { signal });
   return (await resp.json()) as T;
 }
 
@@ -165,13 +166,12 @@ async function postJson<T>(
   body: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
-  const resp = await fetch(`${API_BASE}${path}`, {
+  const resp = await request(`${API_BASE}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal,
   });
-  if (!resp.ok) throw new Error(`后端返回 ${resp.status}`);
   return (await resp.json()) as T;
 }
 

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { Answer, Exchange } from "@/lib/answer";
 import { emptyAnswer, streamChat } from "@/lib/api";
+import { apiError } from "@/lib/api-errors.mjs";
 import { chatReducer, HISTORY_KEY, restoreTranscript, serializeTranscript } from "@/lib/chat-state";
 import { Composer } from "./Composer";
 import { SiteHeader } from "./SiteHeader";
@@ -116,7 +117,7 @@ export function ChatApp({ initial }: ChatAppProps) {
       }, { signal: controller.signal, sessionId: sessionRef.current });
       if (current()) dispatch({ type: "finish", id, status: "complete" });
     } catch (error) {
-      if (current()) dispatch({ type: "finish", id, status: "error", error: error instanceof Error ? error.message : "请求失败，请稍后重试。" });
+      if (current()) dispatch({ type: "finish", id, status: "error", error: apiError(error) });
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
     }
@@ -155,7 +156,7 @@ export function ChatApp({ initial }: ChatAppProps) {
           {storageWarning ? <p className={styles.notice}>此浏览器无法保存记录，关闭页面后本次对话将不会保留。</p> : null}
           {restored ? <p className={styles.notice}>已恢复本机保存的阅读记录。继续提问会开始新的对话，请重新说明需要沿用的背景。</p> : null}
           {state.messages.length === 0 ? <div className={styles.welcome}>
-            <p className={styles.eyebrow}>WARHAMMER 40,000 · 第 11 版</p>
+            <p className={styles.eyebrow}>战锤 40,000 · 第 11 版</p>
             <h1>今天想了解什么规则？</h1>
             <p className={styles.intro}>查询单位点数、理解规则变化，或一起推演战场上的选择。<br />完整解答，附上可核对的来源。</p>
             <div className={styles.examples}>

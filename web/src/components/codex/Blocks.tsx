@@ -1,6 +1,8 @@
 import { Rich } from "@/components/ui/Rich";
 import type { Inline } from "@/lib/answer";
 import type { WikiBlock, WikiSection } from "@/lib/wiki";
+import { hasChinese } from "@/lib/codex-zh";
+import { Original } from "./Original";
 
 /**
  * wiki 正文的块级渲染器：后端已把 markdown 编译成 WikiBlock，这里只负责映射到标签。
@@ -127,6 +129,28 @@ function BlockView({ block }: { block: WikiBlock }) {
   }
 }
 
+// Keep the English subtitle with its source, including the original extraction notice.
+export function RuleBlocks({ blocks }: { blocks: WikiBlock[] }) {
+  const first = blocks[0];
+  const subtitle = first?.t === "p" && first.inline.length === 1 ? first.inline[0] : null;
+  if (subtitle?.t !== "em" || hasChinese(subtitle.s)) return <Blocks blocks={blocks} />;
+  const source = blocks.find((block) => block.t === "details");
+  if (!source) return <><Original label="查看小节原名">{subtitle.s}</Original><Blocks blocks={blocks.slice(1)} /></>;
+  return <Blocks blocks={blocks.slice(1).map((b) => b === source ? { ...source, blocks: [first, ...source.blocks] } : b)} />;
+}
+
+function originalOnly(block: WikiBlock): boolean {
+  switch (block.t) {
+    case "p": return block.inline.some((s) => s.t !== "cite" && /[a-z]{2}/i.test(s.s)) &&
+      !block.inline.some((s) => s.t !== "cite" && hasChinese(s.s));
+    case "h": return !hasChinese(block.text);
+    case "ol":
+    case "ul": return !block.items.flat().some((s) => s.t !== "cite" && hasChinese(s.s));
+    case "table": return ![...block.head, ...block.rows.flat()].some(hasChinese);
+    default: return false;
+  }
+}
+
 export function Blocks({ blocks }: { blocks: WikiBlock[] }) {
   return (
     <>
@@ -141,11 +165,12 @@ interface SectionListProps {
   sections: WikiSection[];
   /** compact=战略/增强条目内的四段正文（标题当小标签）；否则=分队规则那种独立小节 */
   compact?: boolean;
+  localize?: boolean;
   /** 无正文时的兜底话术：区分「源里没有」与「没取到」，由调用方给 */
   emptyHint?: string;
 }
 
-export function SectionList({ sections, compact = false, emptyHint }: SectionListProps) {
+export function SectionList({ sections, compact = false, emptyHint, localize = false }: SectionListProps) {
   if (sections.length === 0) {
     return emptyHint ? (
       <p className="my-1.5 font-mono text-[11.5px] text-[#5c6f6a]">{emptyHint}</p>
@@ -156,7 +181,10 @@ export function SectionList({ sections, compact = false, emptyHint }: SectionLis
   const Tag = compact ? "h4" : "h3";
   return (
     <>
-      {sections.map((s, i) => (
+      {sections.map((s, i) => {
+        const untranslated = localize && !hasChinese(s.title);
+        const needsOriginal = localize && (untranslated || s.blocks.some(originalOnly));
+        return (
         <section key={i} className={compact ? "mb-1.5 last:mb-0" : "mb-3 last:mb-0"}>
           <Tag
             className={
@@ -165,11 +193,20 @@ export function SectionList({ sections, compact = false, emptyHint }: SectionLis
                 : "mb-1 border-b border-[#1d3238] pb-1 font-cond text-[13px] tracking-[2px] text-sage uppercase"
             }
           >
-            {s.title}
+            {untranslated ? "分队规则" : s.title}
           </Tag>
-          <Blocks blocks={s.blocks} />
+          {needsOriginal ? (
+            <>
+              <Blocks blocks={s.blocks.filter((block) => !originalOnly(block))} />
+              <Original label="部分内容暂无译文，查看完整原文">
+                {untranslated ? <b>{s.title}</b> : null}
+                <Blocks blocks={s.blocks} />
+              </Original>
+            </>
+          ) : <Blocks blocks={s.blocks} />}
         </section>
-      ))}
+        );
+      })}
     </>
   );
 }

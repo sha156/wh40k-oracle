@@ -11,6 +11,9 @@ import {
   type KeywordWeapon,
 } from "@/lib/keywords";
 import { coreRuleAnchor } from "@/lib/wiki";
+import { hasChinese } from "@/lib/codex-zh";
+import { apiError } from "@/lib/api-errors.mjs";
+import { LocalText, Original } from "./Original";
 
 function ruleHref({ ruleSlug, ruleSection }: KeywordSummary): string | null {
   return ruleSlug && ruleSection ? `#${coreRuleAnchor(ruleSlug, ruleSection)}` : null;
@@ -45,7 +48,7 @@ const ENGINE_FALLBACK = "border-[#2b423d] bg-[#101b1e] text-[#7d8a86]";
 
 /** 表头与数据行共用同一份列宽——各写一份必然对不齐 */
 const COLS =
-  "grid grid-cols-[minmax(0,1.15fr)_minmax(0,1.15fr)_54px_minmax(0,1.35fr)_104px_82px] items-center gap-2 px-3";
+  "grid grid-cols-[minmax(0,1.3fr)_54px_minmax(0,1.35fr)_104px_82px] items-center gap-2 px-3";
 
 /**
  * 载荷里的档位是字符串序，"10" 会插进 "1" 和 "2" 中间（速射尤其明显）——
@@ -107,6 +110,7 @@ function DetailBody({ summary, detail }: DetailBodyProps) {
   const ruleSection = detail.section ?? detail.ruleSection;
   return (
     <div className="border-t border-panel-line bg-[#0a1214] px-3 py-2.5">
+      <Original label="查看词条原名">{summary.base}</Original>
       <div className="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 font-mono text-[11.5px] text-[#8fa19b]">
         <span>
           现役武器{" "}
@@ -150,15 +154,14 @@ function DetailBody({ summary, detail }: DetailBodyProps) {
               key={w.name}
               className="flex items-baseline justify-between gap-3 border-b border-[#16211f] px-2.5 py-[3px] last:border-b-0 odd:bg-[#0d1517]"
             >
-              <span className="min-w-0 flex-1 truncate text-[12.5px] text-bone">
-                {w.name}
-              </span>
-              <span
-                className="min-w-0 flex-1 truncate text-right text-[12px] text-[#8fa19b]"
-                title={unitsTitle(w.units)}
-              >
-                {unitsLabel(w.units)}
-              </span>
+              <div className="min-w-0 flex-1 text-[12.5px] text-bone">
+                <LocalText text={w.name} subject="武器" />
+              </div>
+              <div className="min-w-0 flex-1 text-right text-[12px] text-[#8fa19b]" title={unitsTitle(w.units)}>
+                {w.units.every(hasChinese) ? unitsLabel(w.units) : (
+                  <Original label={`${w.units.length} 个单位 · 查看含原名的清单`}>{w.units.join("、")}</Original>
+                )}
+              </div>
             </div>
           ))}
         </div>
@@ -167,7 +170,7 @@ function DetailBody({ summary, detail }: DetailBodyProps) {
           单位数也要说：表里按单位「名字」合并，而上方的现役单位数按 id 去重，
           同名不同 id 的单位（各阵营都有的兰德掠袭者之类）在表里并成一行，两个数天然对不上 */}
       <p className="mt-1.5 font-mono text-[10.5px] text-[#4d5854]">
-        反查只列现役口径的武器，{summary.base} 各档位合并统计；武器名与单位名均已去重合并，
+        反查只列现役口径的武器，{summary.nameZh} 各档位合并统计；武器名与单位名均已去重合并，
         故行数少于上方计数
       </p>
     </div>
@@ -199,7 +202,7 @@ export function KeywordIndex({ onError }: KeywordIndexProps) {
         const err = e as Error;
         if (err.name === "AbortError") return;
         // 就地报错而不是渲染成「共 0 个词条」——空列表看着像「本来就没词条」
-        setFailed(err.message);
+        setFailed(apiError(err));
         setItems([]);
       });
     return () => ctrl.abort();
@@ -243,7 +246,7 @@ export function KeywordIndex({ onError }: KeywordIndexProps) {
     return (
       <div className="border border-redfont/40 bg-[#1a0d0d] px-4 py-6 font-mono text-[12.5px] break-all text-[#d99]">
         {/* 整句写成表达式：JSX 把源码换行折成空格，中文句子中间会凭空多个空格 */}
-        {`词条索引没取到（${failed}）。词条清单是离线生成物 wiki/indexes/keywords.json，后端缺这份载荷时返回 503——容器化部署要确认 wiki/ 卷挂上了。`}
+        {`词条索引加载失败（${failed}），请检查词条资料是否已加载。`}
       </div>
     );
   }
@@ -264,6 +267,7 @@ export function KeywordIndex({ onError }: KeywordIndexProps) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="筛选词条（中/英名）"
+          aria-label="筛选词条（中/英名）"
           className="w-[260px] border border-[#2b423d] bg-dark px-3 py-1.5 font-body text-[13px] text-bone outline-none placeholder:text-[#5c6f6a] focus:border-tau max-tablet:w-full max-tablet:text-[16px]"
         />
         <span className="font-mono text-[11.5px] text-[#5c6f6a]">
@@ -293,12 +297,11 @@ export function KeywordIndex({ onError }: KeywordIndexProps) {
           </div>
 
           <div className="overflow-x-auto border border-panel-line bg-panel">
-            <div className="min-w-[700px]">
+            <div className="min-w-[580px]">
               <div
                 className={`${COLS} border-b border-panel-line bg-[#101b1e] py-1.5 font-cond text-[11px] tracking-[1.5px] text-sage uppercase`}
               >
                 <span>中文名</span>
-                <span>英文</span>
                 <span>节号</span>
                 <span>档位</span>
                 <span>现役武器 / 全库</span>
@@ -333,9 +336,6 @@ export function KeywordIndex({ onError }: KeywordIndexProps) {
                                 </span>
                               ) : null}
                             </span>
-                            <span className="min-w-0 truncate font-cond text-[12.5px] tracking-[1px] text-[#a9bcb6] uppercase">
-                              {k.base}
-                            </span>
                             <span className="font-mono text-[11.5px] text-[#8fa19b]">
                               {href ? null : section ?? "—"}
                             </span>
@@ -366,7 +366,7 @@ export function KeywordIndex({ onError }: KeywordIndexProps) {
                           {href ? (
                             <a
                               href={href}
-                              className="z-10 col-start-3 row-start-1 justify-self-start font-mono text-[11.5px] text-tau underline hover:text-bone"
+                              className="z-10 col-start-2 row-start-1 justify-self-start font-mono text-[11.5px] text-tau underline hover:text-bone"
                             >
                               {section}
                             </a>

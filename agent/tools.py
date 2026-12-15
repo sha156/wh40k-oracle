@@ -1367,14 +1367,19 @@ def get_datasheet(
     # 中文层加载与两源冲突检测，于是任一环节抛异常时，不仅中文层没了，「数值以官方英文为准」
     # 那句**诚实披露也一并消失**，且全程无日志——正是 CLAUDE.md 明令的「except 分支必须打
     # 显眼日志」违例。合并回去就等于让披露重新可被静默吞掉。
-    zh = None
+    zh = community = None
     try:
         from db_compile.blacklibrary import load_zh_detail
-        zh = load_zh_detail(db_path, ds.unit_id)
+        from db_compile.blacklibrary_cards import card_sources
+        detail = load_zh_detail(db_path, ds.unit_id)
+        with closing(sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True)) as conn:
+            zh, community = card_sources(conn, db_path, ds.unit_id, detail)
     except Exception as exc:  # noqa: BLE001
         # 表不存在/未建中文层是预期情形（中文层可选），但要留痕，不能装作没发生
         _log.warning("get_datasheet：黑图书馆中文层加载失败（unit_id=%s）：%s", ds.unit_id, exc)
     entries, faction_labels = split_ability_entries((zh or {}).get("能力"))
+    if community is not None:
+        entries, faction_labels = community["entries"], community["labels"]
     localized = matched_ability_entries(entries, abilities)
     if faction_labels:
         out["blacklibrary_faction_labels"] = faction_labels

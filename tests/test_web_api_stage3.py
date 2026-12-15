@@ -268,6 +268,7 @@ def _assert_captain_ability_evidence():
     from agent.llm_client import _render_loop_message
     from agent.tools import get_datasheet
     from web_api.codex import unit_card
+    from web_api.formatter import _derive_entity_card
 
     named = get_datasheet("Captain", db_path=DB_PATH)
     assert named["datasheet"]["unit_id"] == "000000073"
@@ -276,7 +277,8 @@ def _assert_captain_ability_evidence():
     expected = ["Relic Shield", "Rites of Battle", "Finest Hour"]
     assert [a["name_en"] for a in result["abilities"]] == expected
     assert result["datasheet_zh"]["能力"] == []
-    assert result["blacklibrary_faction_labels"] == ["破敌重誓"]
+    labels = ["战斗条令", "超人战略家"] if DB_PATH.with_suffix(".blacklibrary.json").exists() else ["破敌重誓"]
+    assert result["blacklibrary_faction_labels"] == labels
 
     wire = _render_loop_message({"role": "tool", "name": "get_datasheet", "content": result})["content"]
     assert all(ability["text"] in wire for ability in result["abilities"])
@@ -286,7 +288,11 @@ def _assert_captain_ability_evidence():
     en = unit_card(DB_PATH, "000000073", lang="en")
     assert [a.name for a in zh.abilities] == expected
     assert chat.abilities == zh.abilities == en.abilities
-    assert chat.blacklibrary_faction_labels == zh.blacklibrary_faction_labels == ["破敌重誓"]
+    assert chat.blacklibrary_faction_labels == zh.blacklibrary_faction_labels == labels
+    assert zh.blacklibrary.source_id == "28" and zh.blacklibrary.faction_labels == labels
+    recorder = TraceRecorder({})
+    recorder.last_result["get_datasheet"] = result
+    assert _derive_entity_card(recorder, None) == zh
     assert en.blacklibrary_faction_labels is None
 
 

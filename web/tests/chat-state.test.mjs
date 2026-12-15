@@ -73,6 +73,8 @@ test("real backend null-bearing optional fields restore safely", () => {
   backend.answer.entityCard = {
     nameZh: "基里曼", nameEn: "Roboute Guilliman", pts: "355", role: null, invuln: null,
     stats: [], ranged: [], melee: [], abilities: [{ name: "Example", text: "Preserved", tag: null, rich: null }],
+    blacklibrary: { sourceId: "27", abilities: [{ name: "熔岩之主", text: "原文" }], keywords: ["步兵"], factionKeywords: [], factionLabels: [] },
+    fieldSources: [{ field: "profile", label: "社区镜像，非官方", url: "https://example.org/card", sha256: "a".repeat(64), capturedAt: "2026-12-13", detail: null }],
     composition: [], keywords: "INFANTRY", faction: "SM", src: "Structured database", wiki: "unit.md",
     loadout: null, damaged: null, leads: null, legend: null, factionKeywords: null,
   };
@@ -80,6 +82,16 @@ test("real backend null-bearing optional fields restore safely", () => {
   assert.equal(restored.length, 1);
   assert.equal(restored[0].answer.entityCard.nameEn, "Roboute Guilliman");
   assert.equal(restored[0].answer.entityCard.abilities[0].text, "Preserved");
+  assert.deepEqual(restored[0].answer.entityCard.blacklibrary, backend.answer.entityCard.blacklibrary);
+  assert.equal(restored[0].answer.entityCard.fieldSources[0].label, "社区镜像，非官方");
+  for (const invalid of [{ label: 1 }, { detail: {} }, { url: [] }, { capturedAt: false }, { field: null }]) {
+    const broken = structuredClone(backend);
+    Object.assign(broken.answer.entityCard.fieldSources[0], invalid);
+    assert.deepEqual(restoreTranscript(serializeTranscript([broken])), []);
+  }
+  const malformed = structuredClone(backend);
+  malformed.answer.entityCard.blacklibrary.abilities[0].text = { broken: true };
+  assert.deepEqual(restoreTranscript(serializeTranscript([malformed])), []);
   assert.equal(restored[0].answer.trace[0].note, undefined);
   assert.deepEqual(restored[0].answer.calc, backend.answer.calc);
   backend.answer.calc.push(null);

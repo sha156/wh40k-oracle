@@ -98,6 +98,14 @@ export interface DamagedProfile {
 
 /** E6 官方版式兵牌（Wahapedia datasheet 复刻） */
 export interface EntityCard {
+  fieldSources?: {
+    field: string;
+    label: string;
+    url: string;
+    sha256: string;
+    capturedAt: string;
+    detail?: string | null;
+  }[];
   lifecycle?: { status: "retired" | "superseded"; source: string; revision: string; reason: string };
   nameZh: string;
   nameEn: string;
@@ -114,6 +122,14 @@ export interface EntityCard {
   composition: RichText[];
   keywords: string; // 单位关键词
   factionKeywords?: string; // 阵营关键词
+  blacklibrary?: {
+    sourceId: string;
+    capturedAt?: string;
+    abilities: Ability[];
+    keywords: string[];
+    factionKeywords: string[];
+    factionLabels: string[];
+  };
   blacklibraryFactionLabels?: string[] | null;
   legend?: string; // 背景文案
   faction: string;

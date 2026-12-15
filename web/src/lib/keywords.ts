@@ -9,6 +9,8 @@
  * ruleSection / ruleSlug 记录生成时的正文落点，后端会按挂载的章节页复核。
  */
 
+import { request } from "./api-errors.mjs";
+
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE?.replace(/\/$/, "") ?? "http://localhost:8000";
 
@@ -62,8 +64,7 @@ export interface KeywordIndexResponse {
 }
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const resp = await fetch(`${API_BASE}${path}`, { signal });
-  if (!resp.ok) throw new Error(`后端返回 ${resp.status}`);
+  const resp = await request(`${API_BASE}${path}`, { signal });
   return (await resp.json()) as T;
 }
 
