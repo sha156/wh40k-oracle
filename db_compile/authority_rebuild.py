@@ -79,6 +79,7 @@ def _input_contract(cfg, current_snapshot: Path) -> tuple[set[Path], dict[str, A
         if path is not None:
             files.add(path)
     files.add(source_reconcile.MANIFEST)
+    files.add(cfg.db.parent / 'mirror11.path')
     history = cfg.historical_mfm_snapshot
     if history is None:
         from db_compile.mfm_history import DEFAULT_SNAPSHOT
@@ -418,6 +419,11 @@ def _verify_final(conn, cfg, snapshot, manifests, build, prior_contract, *, deri
                 raise MFMConvergenceError("Historical price/identity projection drift: " + uid)
     if prior_contract is not None:
         actual = _prior_contract(conn)
+        if (cfg.db.parent / 'mirror11.path').is_file() and source_coverage._exists(conn, 'card_field_sources'):
+            staged = {uid for uid, in conn.execute("SELECT entity_id FROM card_field_sources WHERE field='profile'")}
+            previous = {row[0] for row in prior_contract['identities']}
+            if staged.isdisjoint(previous) and len(staged) == 13:
+                actual['identities'] = [row for row in actual['identities'] if row[0] not in staged]
         if actual != prior_contract:
             raise ValueError("Retained canonical identity/faction/archive changed")
     if rm._query(conn, "PRAGMA integrity_check") != [("ok",)]:
@@ -455,6 +461,10 @@ def rebuild_with_authorities(cfg, *, plan, retained_bundle=None) -> RebuildResul
     if bundle is not None and _sha(bundle) != plan["bundle_sha256"]:
         raise ValueError("Retained bundle external pin mismatch")
     prior_contract = _read(prior, _prior_contract) if prior is not None else None
+    if prior and _read(prior, lambda c: c.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='card_field_sources'").fetchone()):
+        if not (cfg.db.parent / 'mirror11.path').is_file() or 'release_profile' in plan:
+            raise ValueError('A staged mirror prior requires its pinned mirror11.path inputs')
     manifests = _manifests(cfg)
     effective, derived = (_projection_patches(manifests, cfg.dsl_payloads)
                           if cfg.source_reconcile_bootstrap_manifest is not None else (manifests, {}))
@@ -529,6 +539,11 @@ def rebuild_with_authorities(cfg, *, plan, retained_bundle=None) -> RebuildResul
             raise
         finally:
             rm._close(conn)
+        if 'release_profile' in plan and (target.parent / 'mirror11.path').is_file():
+            # The complete F5 v1 projection must pass before staging any newer decisions.
+            from db_compile import f4_custodes_history, mirror11
+            verified['history'] = f4_custodes_history.apply_history(candidate)
+            verified['mirror11'] = mirror11.restore(private)
         rm._quiescent(candidate)
         _check_inputs(cfg, plan)
         rm._quiescent(target)

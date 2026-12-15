@@ -475,16 +475,22 @@ def render_unit(conn, uid: str, faction_zh: str,
     reviewed_coverage = coverage_note(conn, unit_id=uid)
     if reviewed_coverage:
         L.insert(0, reviewed_coverage + "\n")
+    from db_compile import mirror11
+    fields = mirror11.field_sources(conn, uid)
+    if fields:
+        L[:0] = ['> ' + mirror11.source_note(fields), '']
+        L.extend(f"- **{r['field']}** ({r['label']}) · {r['detail']}" for r in fields if r['detail'])
     fm = WikiPageFrontmatter(
         id=str(u["id"]), name_zh=u["name_zh"], name_en=u["name_en"],
         faction=faction_zh, type="unit", points=points_fm or None,
         version={k: v for k, v in {
             "points": "historical / unmatched" if is_historical else ("MFM {}".format(fetched) if fetched else ""),
-            "source": "official-db",
+            "source": "scoped-db" if fields else "official-db",
             "rules": u["version"] if reviewed_sources else "",
             "historical_profiles": profile_version,
         }.items() if v},
-        sources=([{"book": s.get("title") or s["url"], "pages": [s["page"]]}
+        sources=(mirror11.wiki_sources(fields) or
+                 [{"book": s.get("title") or s["url"], "pages": [s["page"]]}
                   for s in reviewed_sources] or
                  [{"book": default_source}]),
         updated=str((pj.get("mfm") or {}).get("checked_at") or fetched or "2026-07-23")[:10],

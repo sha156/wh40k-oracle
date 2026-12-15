@@ -272,6 +272,7 @@ def build_entity_card(
     else:
         composition = _composition(ds, lang)
     return EntityCard(
+        fieldSources=ds.get('field_sources'),
         nameZh=str(name_zh),
         nameEn=str(ds.get("name_en") or ""),
         pts=_points_str(ds),

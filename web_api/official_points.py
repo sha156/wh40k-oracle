@@ -215,7 +215,7 @@ def _canonical_identity_matches(db_path, unit_id, price):
     This is an identity check, not a body-coverage or legality certification.
     Source-slug chapter distinctions are never collapsed by equal prices.
     """
-    from db_compile.mfm import MFM_SLUG_TO_FACTION
+    from db_compile.mfm import MFM_CARD_HEADINGS, MFM_SLUG_TO_FACTION
     from db_compile.mfm_context import canonical_price_slug
 
     slug = price.get("faction_slug")
@@ -223,8 +223,10 @@ def _canonical_identity_matches(db_path, unit_id, price):
         return False
     with closing(sqlite3.connect(f"file:{Path(db_path).resolve().as_posix()}?mode=ro", uri=True)) as conn:
         row = conn.execute("SELECT name_en,faction_id,keywords_json FROM units WHERE id=?", (unit_id,)).fetchone()
-    if (not row or row[0].casefold() != price["name_en"].casefold()
-            or row[1] != MFM_SLUG_TO_FACTION[slug]):
+    if not row or row[1] != MFM_SLUG_TO_FACTION[slug]:
+        return False
+    title = row[0].casefold()
+    if price["name_en"].casefold() not in (title, MFM_CARD_HEADINGS.get((row[1], unit_id, title))):
         return False
     if row[1] == "SM":
         return canonical_price_slug(row[1], row[2]) == slug

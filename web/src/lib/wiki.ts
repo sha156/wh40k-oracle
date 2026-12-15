@@ -10,7 +10,7 @@
  * 数据来自离线生成物 wiki 下各阵营的 detachments / stratagems / enhancements 页，
  * 容器 324 个但战略 1681 条，故详情把子条目**内联**返回：前端一次请求拿全，不打 N 次。
  */
-import type { Inline } from "./answer";
+import type { EntityCard, Inline } from "./answer";
 import { responseMessage } from "./api-errors.mjs";
 
 const API_BASE =
@@ -57,6 +57,7 @@ export interface StratagemBrief {
 }
 
 export interface EnhancementBrief {
+  fieldSources?: EntityCard["fieldSources"];
   id: string;
   slug: string;
   nameEn: string;

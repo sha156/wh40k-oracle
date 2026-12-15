@@ -28,7 +28,7 @@ from wiki_engine.models import WikiIndexEntry, WikiPage, WikiPageFrontmatter, sl
 from wiki_engine.lifecycle import current_page, filter_detachment_links, removed_rule_result
 from wiki_engine.operations.query_op import (
     entry_path, find_entity, find_entity_by_id, find_title_substring_entries,
-    load_entry_page, load_index, read_page_header, search_entities,
+    load_entry_page, load_index, matching_enhancements, read_page_header, search_entities,
 )
 
 _log = logging.getLogger(__name__)
@@ -64,6 +64,18 @@ def _import_app():
 
 # ── ①③⑪ 查询类：wiki_engine 只读封装 ──────────────────────────────
 
+def _exact_enhancement_result(query, index, wiki_root, accept, db_path):
+    enhancements = [page for page in matching_enhancements(query, index, wiki_root) if accept(page)]
+    if len(enhancements) > 1:
+        return {'found': False, 'page': None, 'ambiguous': True,
+                'candidates': [f'{page.fm.detachment} / {page.fm.name_en}' for page in enhancements],
+                'note': '同名增强，请用分队名 / 增强名或准确 ID 查询。'}
+    if enhancements:
+        page = enhancements[0]
+        return _entity_page_result(page, {'canonical_id': page.fm.id, 'confidence': 'exact'}, db_path)
+    return None
+
+
 def search_wiki(query: str, wiki_root: Optional[Path] = None) -> Dict[str, Any]:
     """Return a canonical entity page or search indexed wiki titles and summaries."""
     wiki_root = wiki_root or WIKI_ROOT
@@ -71,8 +83,19 @@ def search_wiki(query: str, wiki_root: Optional[Path] = None) -> Dict[str, Any]:
     history = removed_rule_result(query, policy, DB_PATH)
     if history:
         return dict(history, results=[])
+
+    def accept(page):
+        filter_detachment_links(page, wiki_root, policy)
+        return current_page(page.fm, policy)
+
     resolved = entity_resolver(query)
     if resolved["confidence"] == "ambiguous":
+        if resolved.get("suggestions") and not resolved.get("candidates") and not resolved.get("identities"):
+            retired_alias = _get_default_resolver().resolve_retired_alias(query)
+            if not retired_alias or retired_alias.confidence != "ambiguous":
+                enhancement = _exact_enhancement_result(query, load_index(wiki_root), wiki_root, accept, DB_PATH)
+                if enhancement:
+                    return dict(enhancement, results=[])
         return {"found": True, "page": None, "results": [],
                 "resolved_via": resolved, "note": resolved["note"]}
 
@@ -80,10 +103,6 @@ def search_wiki(query: str, wiki_root: Optional[Path] = None) -> Dict[str, Any]:
     if not index:
         return {"found": False, "page": None, "results": [],
                 "note": "wiki/index.md 不存在或为空"}
-
-    def accept(page):
-        filter_detachment_links(page, wiki_root, policy)
-        return current_page(page.fm, policy)
 
     canonical_id = resolved["canonical_id"] if resolved["confidence"] == "exact" else None
     page = find_entity(query, index, wiki_root, exact=True, accept=accept)
@@ -393,6 +412,28 @@ def entity_resolver(name: str, resolver: Optional[EntityResolver] = None) -> Dic
     return out
 
 
+def _attach_preview_prices(out, db_path, uid, name_en, name_zh):
+    """Keep the ledger projection independent of the preview card and its wiki text."""
+    from db_compile.mirror11 import PREVIEW
+    from web_api.official_points import _canonical_identity_matches, exact_unit
+
+    if not any(row.get('label') == PREVIEW for row in out['body_sources']):
+        return
+    if db_path is None or not Path(db_path).exists():
+        return
+    price = exact_unit(db_path, name_en)
+    if not price or not _canonical_identity_matches(db_path, uid, price):
+        return
+    sources = list(price['price_sources'])
+    for row in out['body_sources']:
+        if row['field'] == 'name_zh':
+            sources.append(dict(url=row['url'], sha256=row['sha256'], captured_at=row['captured_at'],
+                                scope='localized_price_heading', title=name_zh))
+    out['official_sources'] = sources
+    out['price_evidence'] = {**with_ledger_points_sources(price), 'found': True, 'name_zh': name_zh,
+                             'official_sources': sources, 'price_sources': sources}
+
+
 def _entity_page_result(page: WikiPage, resolved_via: Any,
                         db_path: Optional[Path] = None) -> Dict[str, Any]:
     out = {"found": True, "page": page, "resolved_via": resolved_via}
@@ -405,6 +446,15 @@ def _entity_page_result(page: WikiPage, resolved_via: Any,
             label = f'{page.fm.cost} 分' if page.fm.cost is not None else '分数未知'
             page.body = re.sub(r'(?m)^(\*\*分数\*\*：)?(?:\d+ 分|分数未知)',
                                lambda match: (match[1] or '') + label, page.body)
+    scoped = (page.fm.version or {}).get('source') == 'scoped-db'
+    if scoped:
+        from db_compile.mirror11 import source_note
+        fields = [dict(source, label=source['book'], field=source['section'], name=source['book'])
+                  for source in page.fm.sources]
+        out['body_sources'] = fields
+        out['source_note'] = source_note(fields)
+        if page.fm.type == 'unit':
+            _attach_preview_prices(out, db_path, page.fm.id, page.fm.name_en, page.fm.name_zh)
     if (page.fm.version or {}).get("source") == "official-db":
         # A merged card can cite a patch that only changes one keyword. Its
         # page-level source list is not provenance for every stat/ability.
@@ -427,6 +477,8 @@ def _entity_page_result(page: WikiPage, resolved_via: Any,
             schedule = refresh_unit_price(page, CurrentPrices(conn))
             if schedule:
                 out['points_sources'] = [canonical_points_source(json.dumps(schedule), schedule['points'])]
+            if scoped:
+                return out
             note = coverage_note(conn, unit_id=page.fm.id)
             official = (load_abilities(conn, str(page.fm.id))
                         if str(page.fm.id).isdigit() else [])
@@ -653,6 +705,11 @@ def get_entity(
     resolved = resolved or entity_resolver(name_or_id, resolver=resolver)
     confidence = resolved["confidence"]
     canonical_id = resolved["canonical_id"] if confidence == "exact" else None
+    suggestions_only = resolved.get('suggestions') and not resolved.get('candidates') and not reviewed_ambiguity
+    if not canonical_id and (confidence != 'ambiguous' or suggestions_only):
+        enhancement = _exact_enhancement_result(name_or_id, index, wiki_root, accept, path)
+        if enhancement:
+            return enhancement
     direct_page = None
     if confidence != "ambiguous":
         direct_page = find_entity(name_or_id, index, wiki_root, exact=True, accept=accept)
@@ -1361,6 +1418,7 @@ def get_datasheet(
             "MFM 溯源只证明点数同步。兵牌属性和技能来自既有结构库，"
             "尚未逐字段复核全部最新补丁，不能据此认证全部现行规则。")
         out["model_note"] = "问当前规则效果时请同时检索最新 Faction Pack。"
+    _attach_preview_prices(out, db_path, ds.unit_id, ds.name_en, ds.name_zh)
     # 叠加黑图书馆中文原生 datasheet（属性/能力/武器）——英文仍是权威真值，
     # 中文层供作答时用母语呈现能力/武器描述。表不存在或无此单位时静默跳过。
     # ⚠️ 这两段**必须分开 try**（审查 R1-M4）：原先一个裸 `except Exception: pass` 同时罩住

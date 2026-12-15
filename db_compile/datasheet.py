@@ -70,6 +70,7 @@ class Datasheet:
     # Keep the original provenance dates; a capture is not an effective date.
     historical_points: Optional[dict] = None
     points_source: Optional[dict] = None
+    field_sources: Optional[List[dict]] = None
 
 
 def _parse_points(points_json: Optional[str]) -> tuple:
@@ -185,7 +186,12 @@ def lookup_weapon_profiles(db_path: Path, name: str, offset: int, limit: int) ->
             })
             if unit_id not in sources_by_unit:
                 sources_by_unit[unit_id] = [dict(source, unit_id=unit_id)
-                                            for source in body_sources(conn, unit_id)]
+                                            for source in body_sources(conn, unit_id)
+                                            if source.get('field', 'weapons') == 'weapons']
+                for source in sources_by_unit[unit_id]:
+                    if source.get('field') == 'weapons':
+                        note = f"{row['unit_en']} · {source['label']} (weapons)"
+                        disclosure['source_note'] = ' '.join(filter(None, (disclosure.get('source_note'), note)))
         return {
             **disclosure, "total": len(rows), "offset": offset, "profile_count": len(profiles),
             "next_offset": offset + limit if offset + limit < len(rows) else None,
@@ -263,7 +269,12 @@ def lookup_datasheet(db_path, unit_id: str) -> Optional[Datasheet]:
                                 ": released codex rules not verified.")
         if reviewed_note is not None:
             source_note = ((source_note + " ") if source_note else "") + reviewed_note
+        from db_compile import mirror11
+        fields = mirror11.field_sources(conn, unit_id)
+        if fields:
+            source_note = mirror11.source_note(fields)
         return Datasheet(
+            field_sources=fields or None,
             unit_id=unit_id, name_en=name_en, name_zh=name_zh, faction=faction,
             points_min=points_min, points_options=points_options,
             keywords=_parse_keywords(keywords_json), models=models, weapons=weapons,

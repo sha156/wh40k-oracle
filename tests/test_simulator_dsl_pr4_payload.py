@@ -7,6 +7,7 @@
   · 真源 payload 引擎级差分：每类新通道条目至少一条（期望值必须动）
   · 守方向条目经 inject_target 施加的端到端数值验证
 """
+import json
 import sqlite3
 from pathlib import Path
 
@@ -125,11 +126,17 @@ class TestDbReconciliation:
                     f"SELECT dsl_status, COUNT(*) FROM {table} "
                     f"WHERE effect_dsl_json IS NOT NULL GROUP BY dsl_status"):
                 db_counts[status] = db_counts.get(status, 0) + n
-        con.close()
         want = {}
         for f in sorted(Path("dsl_payloads").glob("*.json")):
+            data = json.loads(f.read_bytes())
+            if data.get('requires_card_field_sources'):
+                from db_compile.dsl_apply import verify_staged_entries
+                if con.execute("SELECT 1 FROM sqlite_master WHERE name='card_field_sources'").fetchone():
+                    verify_staged_entries(con, data)
+                continue
             for e in load_payload_file(f):
                 want[e.status] = want.get(e.status, 0) + 1
+        con.close()
         assert db_counts == want
 
 

@@ -120,6 +120,23 @@ class BodySupport:
     scope: frozenset[str] = frozenset()
 
 
+def _scoped_calculation_note(conn, uid, required_fields):
+    from db_compile.mirror11 import field_sources, source_note
+
+    if not uid:
+        return None
+    fields = field_sources(conn, uid)
+    if not fields:
+        return None
+    consumed = set(required_fields) | {"points"}
+    if "models" in consumed:
+        consumed.add("profile")
+    if "equipment" in consumed:
+        consumed.update(("loadout", "options"))
+    sources = [source for source in fields if source["field"] in consumed]
+    return f"{uid}: {source_note(sources)}" if sources else None
+
+
 def body_support(conn: sqlite3.Connection, *, required_fields: Collection[str],
                  **identity: str | None) -> BodySupport:
     """Allow only declared fields or a verified loadable full/retained body.
@@ -135,14 +152,17 @@ def body_support(conn: sqlite3.Connection, *, required_fields: Collection[str],
         if record is not None:
             note += " " + describe_coverage(record)
         return BodySupport(False, note, "profile_pending_review")
+    scoped = _scoped_calculation_note(conn, identity.get("unit_id"), required_fields)
     if record is None:
-        return BodySupport(True)
+        return BodySupport(True, scoped)
     body = record["body"]
     status, scope = body["status"], frozenset(body["scope"])
     full = status in ("current_full_verified", "historical_snapshot") or (
         status == "newer_full_unavailable" and body["retained_snapshot"] is not None)
     supported = full or (status == "fields_only" and set(required_fields) <= scope)
     note = describe_coverage(record)
+    if scoped:
+        note += " " + scoped
     if not supported:
         missing = sorted(set(required_fields) - scope)
         note += " Calculation body-unverified; required fields not verified: " + ", ".join(missing) + "."

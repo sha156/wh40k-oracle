@@ -7,10 +7,11 @@ from __future__ import annotations
 
 import os
 import re
+from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
-from wiki_engine.models import WikiIndexEntry, WikiPage
+from wiki_engine.models import WikiIndexEntry, WikiPage, WikiPageFrontmatter
 
 
 def load_index(wiki_root: Path) -> List[WikiIndexEntry]:
@@ -141,17 +142,7 @@ def read_page_header(path: Path) -> Optional[str]:
     return None
 
 
-def find_entity_by_id(
-    canonical_id: str, index: List[WikiIndexEntry], wiki_root: Path,
-) -> Optional[WikiPage]:
-    """Resolve an identity through indexed files without dropping its faction.
-
-    The display index omits English names and IDs. Inspect the small ID header
-    before parsing a candidate, so renamed translations do not hide real pages.
-    Duplicate IDs fail closed rather than selecting whichever file came first.
-    """
-    pattern = re.compile(r"(?m)^id:\s*['\"]?" + re.escape(canonical_id) + r"['\"]?\s*$")
-    matches = {}
+def _indexed_files(index, wiki_root):
     root = wiki_root.resolve()
     directories = {}
     for entry in index:
@@ -180,6 +171,45 @@ def find_entity_by_id(
             path = path.resolve()
         if not path.is_relative_to(root):
             continue
+        yield path, candidate
+
+
+@lru_cache(maxsize=4096)
+def _enhancement_identity(path, modified_ns, size):
+    header = read_page_header(path)
+    fm = WikiPageFrontmatter.from_yaml_text(header) if header else None
+    if fm and fm.type == 'enhancement':
+        return str(fm.id), fm.name_en, fm.name_zh, fm.detachment
+
+
+def matching_enhancements(query, index, wiki_root):
+    """Read exact bilingual titles and string IDs omitted from the display index."""
+    entries = (entry for entry in index if entry.type == 'enhancement')
+    matches = {}
+    key = query.strip().casefold()
+    for path, candidate in _indexed_files(entries, wiki_root):
+        stat = candidate.stat()
+        identity = _enhancement_identity(path, stat.st_mtime_ns, stat.st_size)
+        if not identity:
+            continue
+        uid, en, zh, detachment = identity
+        titles = [name.casefold() for name in (en, zh) if name]
+        if detachment:
+            titles += [f'{detachment.casefold()} / {name}' for name in titles]
+        if query.strip() == uid or key in titles:
+            page = WikiPage.from_markdown(path.read_text(encoding='utf8'))
+            if page and str(page.fm.id) == uid:
+                matches[path] = page
+    return list(matches.values())
+
+
+def find_entity_by_id(
+    canonical_id: str, index: List[WikiIndexEntry], wiki_root: Path,
+) -> Optional[WikiPage]:
+    """Resolve indexed IDs, failing closed on duplicate identities."""
+    pattern = re.compile(r"(?m)^id:\s*['\"]?" + re.escape(canonical_id) + r"['\"]?\s*$")
+    matches = {}
+    for path, _ in _indexed_files(index, wiki_root):
         header = read_page_header(path)
         if header is None or not pattern.search(header):
             continue

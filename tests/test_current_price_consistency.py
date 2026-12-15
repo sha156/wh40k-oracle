@@ -70,6 +70,39 @@ def test_trajann_price_identical_on_every_path(tmp_path, monkeypatch):
     check_schedule(tmp_path, monkeypatch, '000001446', 'Trajann Valoris', [('YOUR UNIT COSTS', 280)])
 
 
+def test_scoped_unit_refreshes_price_without_relabelling_abilities(tmp_path, monkeypatch):
+    from agent.llm_client import _render_loop_message
+    from db_compile.mirror11 import MIRROR
+
+    uid = '000001446'
+    name = 'Trajann Valoris'
+    check_schedule(tmp_path, monkeypatch, uid, name, [('YOUR UNIT COSTS', 280)])
+    path = tmp_path / 'unit.md'
+    page = WikiPage.from_markdown(path.read_text(encoding='utf-8'))
+    page.fm.version = {'source': 'scoped-db'}
+    page.fm.sources = [{'book': MIRROR, 'section': 'abilities', 'url': 'https://example.org/card'}]
+    path.write_text(page.to_markdown(), encoding='utf-8')
+    for lookup in (tools.get_entity, tools.search_wiki):
+        result = lookup(name, wiki_root=tmp_path)
+        assert result['page'].fm.points == {'1 model': 280}
+        assert '280 分' in result['page'].body and '99 分' not in result['page'].body
+        assert result['points_sources'][0]['tiers'][0]['cost'] == 280
+        assert result['source_note'] == f'{MIRROR} (abilities)'
+        assert result['body_sources'][0]['label'] == MIRROR
+        assert 'official_abilities' not in result
+        message = _render_loop_message(dict(role='tool', name=lookup.__name__, content=result))
+        packed = json.loads(message['content'].split('\n', 1)[1])
+        assert packed['page'] == result['page'].body
+        assert packed['identity']['id'] == uid
+        assert packed['body_sources'] == [dict(label=MIRROR, url='https://example.org/card', fields=['abilities'])]
+        assert packed['points_sources'] == result['points_sources']
+    with closing(sqlite3.connect(tools.DB_PATH)) as conn, conn:
+        conn.execute("UPDATE official_mfm_points SET unit_name='UNRELATED UNIT'")
+    result = tools.get_entity(name, wiki_root=tmp_path)
+    assert result['page'].fm.points is None and '99 分' not in result['page'].body
+    assert 'points_sources' not in result and MIRROR in result['source_note']
+
+
 def test_tiered_price_same_on_every_path(tmp_path, monkeypatch):
     from engines.roster import Roster, RosterUnit
     from engines.roster.points import recompute

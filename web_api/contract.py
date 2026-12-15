@@ -143,6 +143,15 @@ class DamagedProfile(BaseModel):
     text: str
 
 
+class FieldSource(_CamelModel):
+    field: str
+    label: str
+    url: str
+    sha256: str
+    captured_at: str = Field(alias='capturedAt')
+    detail: Optional[str] = None
+
+
 class BlackLibraryText(_CamelModel):
     source_id: str = Field(alias="sourceId")
     captured_at: Optional[str] = Field(default=None, alias="capturedAt", exclude_if=lambda value: value is None)
@@ -153,6 +162,7 @@ class BlackLibraryText(_CamelModel):
 
 
 class EntityCard(_CamelModel):
+    field_sources: Optional[List[FieldSource]] = Field(default=None, alias='fieldSources', exclude_if=lambda v: v is None)
     name_zh: str = Field(alias="nameZh")
     name_en: str = Field(alias="nameEn")
     pts: str
@@ -518,6 +528,7 @@ class EnhancementBrief(_CamelModel):
     name_en: str = Field(alias="nameEn")
     name_zh: Optional[str] = Field(default=None, alias="nameZh")
     cost: Optional[int] = None
+    field_sources: Optional[List[FieldSource]] = Field(default=None, alias='fieldSources', exclude_if=lambda v: v is None)
     sections: List[WikiSection] = []
 
 

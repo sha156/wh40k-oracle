@@ -208,7 +208,7 @@ def _unverified_enhancement(row, prices):
 def render_enhancement(row: sqlite3.Row, faction_zh: str,
                        zh_names: Dict[str, Dict[str, str]],
                        det_zh: Optional[Dict[str, str]] = None, *,
-                       prices: Optional[Dict[str, int]] = None
+                       prices: Optional[Dict[str, int]] = None, fields=()
                        ) -> Tuple[WikiPage, List[str]]:
     name_en = (row["name"] or "").strip()
     enh_names = zh_names.get("enhancements", {})
@@ -241,13 +241,18 @@ def render_enhancement(row: sqlite3.Row, faction_zh: str,
         L[:0] = [f"> {REMOVED_11E_NOTE}", ""]
     elif _unverified_enhancement(row, prices):
         L[:0] = [f"> {_UNVERIFIED}。", ""]
+    from db_compile import mirror11
+    if fields:
+        L[:0] = ['> ' + mirror11.source_note(fields), '']
 
     fm = WikiPageFrontmatter(
         id=str(row["id"]), name_zh=name_zh, name_en=name_en,
         aliases=_superseded_zh(name_en, db_zh, enh_names),
         faction=faction_zh, type="enhancement",
         detachment=container, cost=cost, current_play=False if removed else None,
-        sources=[{"book": SOURCE_NOTE}], updated="2026-07-26",
+        sources=mirror11.wiki_sources(fields) or [{"book": SOURCE_NOTE}],
+        version={'source': 'scoped-db'} if fields else {},
+        updated="2026-12-14" if fields else "2026-07-26",
     )
     fm.generate_tags()
     body = "\n".join(L).rstrip() + "\n"
@@ -475,7 +480,9 @@ def generate_all(db_path: Path, wiki_root: Path, *, use_ledger_prices: bool = Tr
                      page.fm.aliases)
         for row, rel, _slug in plan_e:
             fzh = _faction_zh(row["faction_id"])
-            page, warns = render_enhancement(row, fzh or "", zh_names, det_zh, prices=prices)
+            from db_compile.mirror11 import field_sources
+            page, warns = render_enhancement(row, fzh or "", zh_names, det_zh, prices=prices,
+                                              fields=field_sources(conn, row['id']))
             if reviewed:
                 mark_page(page, policy, faction=row["faction_id"], parent_id=row["detachment_id"])
                 if page.fm.current_play is False:

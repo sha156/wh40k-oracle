@@ -271,6 +271,26 @@ def _serialized(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, default=_json_default)
 
 
+def _scoped_page_payload(payload):
+    """Keep the body ahead of grouped citations. The trace retains full capture records."""
+    page = payload.get('page')
+    fm = getattr(page, 'fm', None)
+    if fm is None or (fm.version or {}).get('source') != 'scoped-db':
+        return payload
+    identity = {key: getattr(fm, key) for key in ('id', 'type', 'name_en', 'name_zh', 'faction', 'detachment')
+                if getattr(fm, key)}
+    groups = {}
+    for source in payload.get('body_sources', []):
+        groups.setdefault((source['label'], source['url']), []).append(source['field'])
+    references = [dict(label=label, url=url, fields=fields) for (label, url), fields in groups.items()]
+    result = {'identity': identity, 'page': page.body}
+    result.update({k: v for k, v in payload.items() if k not in ('page', 'body_sources', 'price_evidence')})
+    result['body_sources'] = references
+    if result.get('source_note') and result['source_note'] in page.body and not _fits(result):
+        del result['source_note']
+    return result
+
+
 def _fits(value: Any) -> bool:
     return len(_serialized(value)) <= _TOOL_MESSAGE_LIMIT
 
@@ -581,6 +601,8 @@ def _render_loop_message(msg: Dict[str, Any]) -> Optional[Dict[str, str]]:
         )}
     if role == "tool":
         name = msg.get("name", "?")
+        if name in ('get_entity', 'search_wiki') and isinstance(content, dict):
+            content = _scoped_page_payload(content)
         payload = content
         if not isinstance(content, str):
             if isinstance(payload, dict) and isinstance(payload.get("passages"), list):

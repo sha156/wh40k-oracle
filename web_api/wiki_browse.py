@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from web_api.contract import (DetachmentDetail, DetachmentSummary,
-                              EnhancementBrief, StratagemBrief, WikiSection)
+                              EnhancementBrief, FieldSource, StratagemBrief, WikiSection)
 from web_api.wiki_blocks import (list_link_targets, parse_sections,
                                  pick_sections, split_frontmatter)
 
@@ -264,7 +264,13 @@ def _reconcile(kind: str, owner: _Doc, links: int, missing: List[str]) -> None:
 
 
 def _enhancement(doc: _Doc, slug: str) -> EnhancementBrief:
+    sources = None
+    if (doc.fm.get('version') or {}).get('source') == 'scoped-db':
+        sources = [FieldSource(field=s['section'], label=s['book'], url=s['url'],
+                               sha256=s['sha256'], captured_at=s['captured_at'])
+                   for s in doc.fm['sources']]
     return EnhancementBrief(
+        field_sources=sources,
         id=str(doc.fm.get("id") or slug),
         slug=slug,
         name_en=_fm_str(doc, "name_en") or slug,

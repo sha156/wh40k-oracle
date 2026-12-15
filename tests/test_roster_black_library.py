@@ -245,6 +245,16 @@ def test_squad_pricing_requires_same_publication_and_identity(official_db):
     assert client.post("/roster/validate", json=roster).json()["unitPoints"] == [None]
 
 
+@pytest.mark.parametrize("candidate", ["000004252", "unexpected"])
+def test_squad_price_requires_verified_staged_identity(official_db, candidate):
+    client = TestClient(main.app)
+    roster = {"factionId": "AC", "units": [{"canonicalId": "000002521", "models": 4}]}
+    with closing(sqlite3.connect(official_db)) as conn, conn:
+        conn.execute("INSERT INTO units(id,faction_id,name_en,name_zh) VALUES (?, 'AC', 'Prosecutor Squad', ?)",
+                     (candidate, "审判修女小队"))
+    assert client.post("/roster/validate", json=roster).json()["unitPoints"] == [None]
+
+
 def test_components_keep_verified_and_missing_profiles_separate(database):
     text = EXPORT.replace("守望者之斧", "1把甲、2只乙及1具丙")
     with closing(sqlite3.connect(database)) as conn, conn:

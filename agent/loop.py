@@ -498,17 +498,134 @@ def _published_price_note(record, cost=None):
     return f"（MFM 抓取日 {days.pop()}{tier}）"
 
 
+_SAVE_ROLL = re.compile(
+    r"(?:an?\s+)?(?:(?:un)?modified\s+)?"
+    r"(?P<roll>(?:(?:dice|die|d6)\s+)?rolls?\b)|"
+    r"(?P<article>an?\s+)?(?:(?:un)?modified\s+)?(?:[1-6]|one|two|three|four|five|six)"
+    r"(?P<threshold>['’]?s\b|es\b|\s*\+|[- ](?:plus|up)\b|\s+or\s+(?:higher|better|above|greater|more)\b)?(?!\w)",
+    re.I,
+)
+
+
+def _save_roll_target(clause, target):
+    match = _SAVE_ROLL.match(target)
+    if not match:
+        return False
+    if match["roll"]:
+        return True
+    if re.search(r"\bhow\s+(?:much|many\s+(?:points?|pts?))\b", clause, re.I):
+        return False
+    remainder = target[match.end():].strip()
+    alternative = False
+    while separator := re.match(r"or\s+", remainder, re.I):
+        other = _SAVE_ROLL.match(remainder, separator.end())
+        if not other or not (other["threshold"] or other["roll"]):
+            break
+        alternative = True
+        remainder = remainder[other.end():].strip()
+    if re.match(r"(?:(?!against\b|vs\b|versus\b|in\b|when\b|if\b|with\b|for\b|on\b|at\b|rolls?\b)"
+                r"[\w'’-]+\s+)*(?:units?|models?|squads?|copies|purchases?|points?|pts?)\b", remainder, re.I):
+        return False
+    if alternative:
+        return True
+    if (not match["article"] and re.fullmatch(r"\+|or\s+more", (match["threshold"] or "").strip(), re.I)
+            and re.search(r"\bwhat\s+(?:can|do|would|could|will)\s+(?:I|we|you)\s*$", clause, re.I)
+            and not re.match(
+                r"(?:dice|die|d6)\s+rolls?\b|rolls?\b|on\s+(?:an?\s+)?(?:dice|die|d6)\b|"
+                r"against\b|vs\b|versus\b|(?:even\s+)?in\s+cover\b", remainder, re.I)):
+        return False
+    return bool(match["threshold"] or match["article"] or
+                (not remainder and re.search(r"\b(?:do they|does it)\s+$", clause, re.I)))
+
+
+def _requests_defensive_save(question):
+    for match in re.finditer(r"\bsaves?\b", question, re.I):
+        before, after = question[:match.start()], question[match.end():]
+        if re.search(r"(?:\b(?:armou?r|defensive|its|their|the|what|which)|['’]s|\d\+)\s+$", before, re.I):
+            return True
+        clause = re.split(r"[,?.!;/]|\b(?:and|or|but)\b", before, flags=re.I)[-1]
+        roll = re.search(r"\b(on\s+)?(?:what|which)\s+(?:(?:dice|die|d6)\s+)?"
+                         r"(?:roll|number|result)\b(?!\s+of\b)", clause, re.I)
+        if roll and roll[1]:
+            return True
+        if on := re.match(r"\s+on\b", after, re.I):
+            if roll:
+                return True
+            target = re.split(r"[,?.!;/]|\b(?:and|but)\b", after[on.end():], maxsplit=1, flags=re.I)[0].strip()
+            if _save_roll_target(clause, target):
+                return True
+            target = re.split(r"\bor\b", target, maxsplit=1, flags=re.I)[0].strip()
+            if target and not re.match(
+                r"(?:\w+ly|unmodified|by default|most of the time|in|at|for|vs\.?|versus|against|when|if|with|without|"
+                r"before|after|under|while|outside|during|from|(?:an? |the )?(?:d6|dice|die|roll))\b", target, re.I
+            ):
+                continue
+            subject = re.search(r"\b(?:what|which)\s+(?:do|does|will|would|can|could)\s+(.+)$", clause, re.I)
+            if subject and not re.search(r"\b(?:I|we|you|taking|fielding|buying|dropping|"
+                                         r"points?|pts?|costs?|prices?|money)\b", subject[1], re.I):
+                return True
+            continue
+        if re.match(r"\s+(?:me|us|you|them|money|by|if|when)\b|"
+                    r"\s+(?:(?:any|some|more|extra|a few|up to) )?(?:\d+\s*)?(?:points?|pts?)\b", after, re.I):
+            continue
+        if re.search(r"\b(?:I|we|you|they|it|can|could|would|will|to)\s+$|"
+                     r"\bhow (?:many (?:points?|pts?)|much) (?:do|does|would|could|will|can) "
+                     r"(?:(?!and\b|or\b)[\w’'-]+ )+$", before, re.I):
+            continue
+        return True
+    return False
+
+
+def _requests_preview_detail(result, question):
+    question = " ".join(question.split())
+    if _requests_defensive_save(question):
+        return True
+    if re.search(r"预览|兵牌|属性|移动|移速|耐伤|坚韧|豁免|领导|士气|目标控制|控点|[预公]告|"
+                 r"技能|能力|武器|装备|关键词|编成|规则|射程|力量|伤害|穿甲|命中|攻击次数|效果|如何生效|"
+                 r"多远|几发|多少发|射击|近战|打几次|打几下|"
+                 r"\b(?:abilit(?:y|ies)|weapons?|rules?|keywords?|loadout|composition|equipment|strength|damage|attacks?)\b|"
+                 r"\b(?:how far|shoot(?:s|ing)?|shots?|melee|ranged)\b|"
+                 r"\bwhat\s+does\s+(?:(?!(?:costs?|points?|and|or)\b)[\w’'-]+\s+)+do\b|"
+                 r"\b(?:preview|datasheet|profile|stats?|move(?:ment)?|leadership|toughness|"
+                 r"wounds?|invuln(?:erable)?|objective control)\b|"
+                 r"\bsaving (?:throws?|rolls?)\b|"
+                 r"(?<![a-z'’])(?:M|T|Sv|W|Ld|OC|InvSv|BS|WS|AP|S)(?![a-z])", question, re.I):
+        return True
+    without_price_range = re.sub(r"\b(?:price|pricing|cost|points?)\s+ranges?\b|\brange\s+of\s+(?:prices|costs|points)\b",
+                                 "", question, flags=re.I)
+    if re.search(r"\branges?\b", without_price_range, re.I):
+        return True
+    titles = [entry.get(key) for entry in result.get("ability_index") or [] if isinstance(entry, dict)
+              for key in ("name_en", "name_zh")]
+    sheet = result.get("datasheet") or {}
+    titles.extend(entry.get(key) for entry in sheet.get("weapons") or [] if isinstance(entry, dict)
+                  for key in ("name", "name_zh"))
+    body = getattr(result.get("page"), "body", "")
+    if body:
+        titles.extend(re.findall(r"^- \*\*([^*\n]+)\*\*(?=[：:]|[ \t]*$)", body, re.M))
+        for section in re.split(r"^## ", body, flags=re.M):
+            if section.startswith(("射击武器\n", "近战武器\n")):
+                titles.extend(re.findall(r"^\| ([^|\n]+?) \| ", section, re.M))
+    return any(isinstance(title, str) and title.strip()
+               and re.search(r"(?<![a-z])" + re.escape(title.strip()) + r"(?![a-z])", question, re.I)
+               for title in titles)
+
+
 def _scope_preview(result, question):
-    if not isinstance(result, dict) or not result.get("official_preview"):
+    if not isinstance(result, dict):
+        return result
+    from db_compile.mirror11 import PREVIEW
+    scoped_body = any(isinstance(s, dict) and s.get("label") == PREVIEW
+                      for s in result.get("body_sources") or [])
+    if not scoped_body and not result.get("official_preview"):
         return result
     if not re.search(r"点数|分数|分值|点值|(?:多少|几|\d+)\s*[分点]|造价|费用|花费|价格|"
-                     r"\b(?:points?|pts?|prices?|costs?|mfm|how\s+much)\b", question, re.I):
+                     r"(?<![a-z])(?:points?|pts?|prices?|pricing|costs?|costing|mfm|how\s+much)(?![a-z])", question, re.I):
         return result
-    if re.search(r"预览|兵牌|属性|移动|移速|耐伤|坚韧|豁免|领导|士气|目标控制|控点|[预公]告|"
-                 r"\b(?:preview|datasheet|profile|stats?|move(?:ment)?|leadership|toughness|"
-                 r"wounds?|saves?|invuln(?:erable)?|objective control)\b|"
-                 r"(?<![a-z])(?:M|T|Sv|W|Ld|OC|InvSv)(?![a-z])", question, re.I):
+    if _requests_preview_detail(result, question):
         return result
+    if scoped_body:
+        return result.get("price_evidence") or {"found": False, "note": "未核实对应的官方点数。"}
     return {key: value for key, value in result.items() if key != "official_preview"}
 
 
@@ -555,6 +672,7 @@ def _evidence_facts(tool_name: str, result: Any, *, question: str = "",
     """Bounded facts for deterministic presentation when synthesis is incomplete."""
     if not isinstance(result, dict):
         return []
+    result = _scope_preview(result, question)
     if tool_name == 'list_detachments' and result.get('detachments'):
         rows = result['detachments']
         facts = [f"{result['faction']} 的匹配对战分遣队共 {len(rows)} 个（官方 MFM，{result['date']}）。"]
@@ -634,6 +752,9 @@ def _evidence_facts(tool_name: str, result: Any, *, question: str = "",
                 tier = " / ".join(str(price[key]) for key in ("tier", "models") if price.get(key))
                 facts.append(f"{label} / {tier}：官方点数 {price['cost']}（仅点数证据）"
                              + _published_price_note(record))
+
+    if price := result.get("price_evidence"):
+        schedule(price, price["name_en"])
 
     if tool_name == "calc_points":
         for unit in _evidence_unit_rows(result):
@@ -737,7 +858,7 @@ def _evidence_facts(tool_name: str, result: Any, *, question: str = "",
             if equipment:
                 facts.append(f"{label} / 结构库装备：{equipment}" + _stat_source_note(result.get("body_sources"), {}))
             points = datasheet.get("points_min", datasheet.get("points"))
-            if points is not None and not ambiguous:
+            if points is not None and not ambiguous and not result.get("price_evidence"):
                 facts.append(f"{label}：点数 {points}" + _published_price_note(result, points))
             for model in (datasheet.get("models") or [])[:6]:
                 if not isinstance(model, dict):

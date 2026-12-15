@@ -3,7 +3,64 @@ from copy import deepcopy
 
 import pytest
 
-from agent.loop import AgentLoop
+from agent.loop import AgentLoop, _scope_preview
+
+
+@pytest.mark.parametrize("question, wants_profile", [
+    ("How many points do I save on 2+ Custodian Guard Sodality units?", False),
+    ("How much can I save on 2+ units of Custodian Guard Sodality?", False),
+    ("What do they save on two or more units in points?", False),
+    ("Custodian Guard Sodality cost 260 points each. What can I save on two or more?", False),
+    ("At 260 points per unit, what would we save on 2 or more?", False),
+    ("At 260 points each, what could you save on 2+?", False),
+    ("At 260 points, what do I save on a roll of two or higher?", True),
+    ("What can I save on a 2+ against, and how many points are they?", True),
+    ("What do I save on 2+ rolls, and how many points are they?", True),
+    ("At 260 points each, what will we save on two or more if we take three?", False),
+    ("What can I save on two or more, and what roll do they save on for 230 points?", True),
+    ("Do they save on a 2+ and what can I save on two or more at 260 points each?", True),
+    ("Custodian Guard Sodality cost 260 points each. What do I save on 2+ dice rolls?", True),
+    ("Custodian Guard Sodality cost 260 points each. What do I save on 2+ on a D6?", True),
+    ("Custodian Guard Sodality cost 260 points each. What do I save on 2+ or 3+?", True),
+    ("Custodian Guard Sodality cost 260 points each. What can I save on two or more, "
+     "and do they save on a 2+ at 260 points?", True),
+    ("Custodian Guard Sodality cost 260 points each. Do they save on a 2+ at 260 points, "
+     "and what can I save on two or more?", True),
+    ("Do they save on a 2+ at 260 points?", True),
+    ("At 260 points, what do I save on 2+ or a 3+ in cover?", True),
+    ("At 260 points, what do I save on 2+ in cover?", True),
+    ("What can I save on two or more at 260 points each?", False),
+    ("What could I save on 2+ instead of one at 260 points?", False),
+    ("At 260 points, what do I save on 2+ Custodian Guard Sodality units?", False),
+    ("At 260 points, what do I save on 2+ units?", False),
+    ("At 260 points, what do I save on 2+ or 3+ units?", False),
+    ("At 260 points, what do I save on 2+ or 3+ Custodian Guard Sodality units?", False),
+    ("At 260 points, what do I save on 2+ or 3+ additional models?", False),
+    ("At 260 points, what do I save on 2+ or 3+ against additional models?", True),
+    ("At 260 points, what do I save on 2+ or 3+ or 4+ additional models?", False),
+    ("At 260 points, what do I save on 2+ or 3+ or 4+ rolls?", True),
+    ("Custodian Guard Sodality cost 260 points each. How many points do I save on two?", False),
+    ("How many points do I save on two if I buy two Custodian Guard Sodality units?", False),
+    ("How many points do we save on 2 instead of 3?", False),
+    ("How much can I save on two or more?", False),
+    ("What do they save on 2+ Custodian Guard Sodality units in points?", False),
+    ("What is the points cost and do they save on a 2?", True),
+    ("How many points does Custodian Guard Sodality cost and do they save on a 2+ or a 3+?", True),
+    ("How many points does Custodian Guard Sodality cost and do they save on a 2+ even in cover?", True),
+    ("How many points does Custodian Guard Sodality cost and do they save on 2+ rolls?", True),
+    ("How many points do I save on two and do they save on a two plus even in cover?", True),
+    ("Do they save on 2+ against units in cover and how many points do I save on two?", True),
+    ("Do they save on a two plus, and how many points are they?", True),
+    ("What do they save on by default and how many points are they?", True),
+    ("How many points do I save on 2+ units and do they save on 2+ against other units?", True),
+    ("What is the cost and do they save on a roll of two or higher?", True),
+])
+def test_save_threshold_and_unit_count_have_distinct_source_scopes(question, wants_profile):
+    from db_compile.mirror11 import PREVIEW
+
+    prices = {"found": True, "points_only": True}
+    full = {"body_sources": [{"label": PREVIEW}], "price_evidence": prices}
+    assert _scope_preview(full, question) is (full if wants_profile else prices)
 
 
 class FailedSynthesis:

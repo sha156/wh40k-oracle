@@ -243,6 +243,8 @@ class TestMaterialize:
         all_entries = []
         for f in sorted(pathlib.Path("dsl_payloads").glob("*.json")):
             payload = json.loads(f.read_text(encoding="utf-8"))
+            if payload.get('requires_card_field_sources'):
+                continue  # Independently verified, no effect_dsl_json projection.
             fac = payload.get("faction", "TAU")
             all_entries += [(fac, e) for e in payload["entries"]]
         db = tmp_path / "r.sqlite"
