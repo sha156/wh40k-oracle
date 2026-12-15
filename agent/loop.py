@@ -513,6 +513,11 @@ def _requests_defensive_save(question):
         before, after = question[:match.start()], question[match.end():]
         if re.search(r"(?:\b(?:armou?r|defensive|its|their|the|what|which)|['’]s|\d\+)\s+$", before, re.I):
             return True
+        if re.match(r"\s+on\s+(?:an?\s+)?(?:rolls?\s+of\s+)?[1-6](?:\s*\+|['’]?s\b|\s+plus\b)", after, re.I):
+            return True
+        if (re.match(r"\s+on\b(?:\s*$|\s*[,?.!;/]|\s+(?:and|or|in|against|if|when|with|without)\b)", after, re.I)
+                and re.search(r"\bwhat\s+(?:do|does|would|will|can)\s+(?!(?:I|we|you)\b)[\w’' -]+$", before, re.I)):
+            return True
         if re.match(r"\s+(?:me|us|you|them|money|by|if|when|on)\b|"
                     r"\s+(?:(?:any|some|more|extra|a few|up to) )?(?:\d+\s*)?(?:points?|pts?)\b", after, re.I):
             continue
