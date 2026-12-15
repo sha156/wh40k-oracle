@@ -353,6 +353,13 @@ def entity_resolver(name: str, resolver: Optional[EntityResolver] = None) -> Dic
 def _entity_page_result(page: WikiPage, resolved_via: Any,
                         db_path: Optional[Path] = None) -> Dict[str, Any]:
     out = {"found": True, "page": page, "resolved_via": resolved_via}
+    if (page.fm.version or {}).get('source') == 'scoped-db':
+        from db_compile.mirror11 import source_note
+        fields = [dict(source, label=source['book'], field=source['section'], name=source['book'])
+                  for source in page.fm.sources]
+        out['body_sources'] = fields
+        out['source_note'] = source_note(fields)
+        return out
     if (page.fm.version or {}).get("source") == "official-db":
         # A merged card can cite a patch that only changes one keyword. Its
         # page-level source list is not provenance for every stat/ability.

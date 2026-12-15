@@ -18,6 +18,11 @@ function keyword(value) {
 
 function entityCard(value) {
   if (!record(value)) return false;
+  if (value.fieldSources !== undefined && (!Array.isArray(value.fieldSources)
+    || !value.fieldSources.every((source) => record(source)
+      && ["field", "label", "url", "sha256", "capturedAt"].every((key) => string(source[key]))
+      && /^https:\/\//.test(source.url) && /^[a-f0-9]{64}$/.test(source.sha256)
+      && (source.detail === null || optionalString(source.detail))))) return false;
   if (!["nameZh", "nameEn", "pts", "keywords", "faction", "src", "wiki"].every((key) => string(value[key]))) return false;
   if (!["role", "invuln", "loadout", "leads", "factionKeywords", "legend"].every((key) => optionalString(value[key]))) return false;
   if (!Array.isArray(value.stats) || !value.stats.every((stat) => record(stat) && string(stat.lab) && string(stat.val))) return false;

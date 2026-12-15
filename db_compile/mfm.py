@@ -404,7 +404,9 @@ def _load_db_units(conn) -> Dict[Tuple[str, str], List[Tuple[str, str, Optional[
 # 不会污染基础单位（那是库未单列的独立装配，本就该留在 mfm_only）。
 # 修复背景：官网 "VYPER"/"WARTRAKK" 对不上库里 "Vypers"/"Wartrakks"，过期分数被静默归入
 # mfm_only 而非 diffs——精确名匹配对单复数零容忍是更新功能的隐性漏检口。
-_MFM_NAME_ALIASES: Dict[str, str] = {}
+_MFM_NAME_ALIASES: Dict[str, str] = {
+    'caladius annihilator grav‑tank': 'caladius annihilator grav-tank',
+}
 _TITAN_DATASHEET_ALIASES: Dict[str, str] = {
     # Adeptus Titanicus Faction Pack p2, TITANICUS TRAITORIS: shared
     # datasheets, with faction keywords replaced when mustering Chaos.

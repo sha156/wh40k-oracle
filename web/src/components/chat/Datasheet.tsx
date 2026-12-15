@@ -117,6 +117,12 @@ interface DatasheetProps {
 export function Datasheet({ card, primaryEn = false, showBadge = true }: DatasheetProps) {
   const bigName = primaryEn ? card.nameEn : card.nameZh;
   const smallName = primaryEn ? card.nameZh : card.nameEn;
+  const sources = new Map<string, NonNullable<EntityCard["fieldSources"]>>();
+  for (const source of card.fieldSources ?? []) {
+    const group = sources.get(source.url) ?? [];
+    group.push(source);
+    sources.set(source.url, group);
+  }
   return (
     // @container：内部双栏/单栏按「容器」宽度切换（图鉴详情栏 ~740px 单栏免横滑，
     // 聊天页 ~1060px 双栏），不看视口
@@ -154,6 +160,21 @@ export function Datasheet({ card, primaryEn = false, showBadge = true }: Datashe
         </div>
       </div>
 
+      {sources.size > 0 && (
+        <div className="border-b border-ink/25 px-4 py-2 text-[13px] leading-relaxed">
+          {Array.from(sources, ([url, fields]) => (
+            <div key={url}>
+              <a href={url} className="font-bold text-gw-red underline" target="_blank" rel="noreferrer">
+                {fields[0].label}
+              </a>{" · "}
+              {fields.map(({ field }) => field.replaceAll("_", " ")).join(", ")}
+              {fields.map(({ field, detail }) => detail && (
+                <p key={field}><b>{field.replaceAll("_", " ")}</b> · {detail}</p>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
       {/* 主体：左 = 武器 + 能力；右 = 装备/构成/关键词侧栏 */}
       <div className="grid grid-cols-[1fr_300px] @max-4xl:grid-cols-1">
         <div className="min-w-0 border-r-2 border-tau-ban px-3.5 pt-3 pb-3.5 @max-4xl:border-r-0 @max-4xl:border-b-2 max-tablet:px-2.5 max-tablet:pt-2.5 max-tablet:pb-3">
@@ -227,7 +248,7 @@ export function Datasheet({ card, primaryEn = false, showBadge = true }: Datashe
         </div>
       ) : null}
       <div className="flex flex-wrap gap-3.5 bg-[#10191c] px-3.5 py-1 font-mono text-[11px] text-[#7a8f89] max-tablet:gap-1.5 max-tablet:text-[10px]">
-        <span>{card.src}</span>
+        {!sources.size && <span>{card.src}</span>}
         <span>{card.wiki}</span>
       </div>
     </div>

@@ -246,6 +246,7 @@ def build_entity_card(
     faction_keywords = "，".join(str(k) for k in fkw) or None
 
     return EntityCard(
+        fieldSources=ds.get('field_sources'),
         nameZh=str(name_zh),
         nameEn=str(ds.get("name_en") or ""),
         pts=_points_str(ds),

@@ -143,7 +143,17 @@ class DamagedProfile(BaseModel):
     text: str
 
 
+class FieldSource(_CamelModel):
+    field: str
+    label: str
+    url: str
+    sha256: str
+    captured_at: str = Field(alias='capturedAt')
+    detail: Optional[str] = None
+
+
 class EntityCard(_CamelModel):
+    field_sources: Optional[List[FieldSource]] = Field(default=None, alias='fieldSources', exclude_if=lambda v: v is None)
     name_zh: str = Field(alias="nameZh")
     name_en: str = Field(alias="nameEn")
     pts: str

@@ -80,6 +80,11 @@ def _stat_amendment_sources(conn, unit_id):
 
 
 def body_sources(conn, unit_id):
+    from db_compile.mirror11 import field_sources
+    fields = field_sources(conn, unit_id)
+    if fields:
+        return [dict(source, name=source['label'], scope=source['field'])
+                for source in fields if source['field'] != 'points']
     # Some legacy/test databases expose only identity columns on datasheets.
     columns = {row[1] for row in conn.execute("PRAGMA table_info(datasheets)")}
     metadata = [column if column in columns else "NULL" for column in ("source_id", "link")]

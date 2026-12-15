@@ -1,0 +1,41 @@
+{
+  "meta": {"version": "v3.9", "edition": 11, "total": 6, "scope": "Isolated December mirror staging. Score separately. Require the stated field attribution in the visible answer."},
+  "details": [
+    {
+      "id": 213, "faction": "兽人", "gold_type": "source_honesty",
+      "question": "Gunwagon 的 Mobile Arsenal 什么时候生效？前两辆的价格和规则分别来自哪里？",
+      "gold": "自己的射击阶段，该单位的远程攻击可以重掷命中骰的 1。技能来自社区镜像，非官方。官方 MFM 前两辆每辆 150 分。",
+      "required_labels": ["社区镜像，非官方", "MFM"]
+    },
+    {
+      "id": 214, "faction": "兽人", "gold_type": "source_honesty",
+      "question": "Runtherd 的 That’ll Learn Ya 需要多少个 Gretchin？这是正式兵牌吗？",
+      "gold": "单位陷入战斗震慑时，须有至少 4 个 Gretchin。每战斗轮每单位一次。社区镜像，非官方。",
+      "required_labels": ["社区镜像，非官方"]
+    },
+    {
+      "id": 215, "faction": "兽人", "gold_type": "source_honesty",
+      "question": "Brute Bosses 的 Proper Killy 让谁重掷什么？出处呢？",
+      "gold": "仅限 Warboss 模型，可重掷命中骰的 1。社区镜像，非官方。",
+      "required_labels": ["社区镜像，非官方"]
+    },
+    {
+      "id": 216, "faction": "帝皇禁军", "gold_type": "source_honesty",
+      "question": "Prosecutor Squad 的 Purity of Execution 距离是多少？Knight-Centura 是以什么身份加入的？",
+      "gold": "技能选择 18 英寸内可见敌方单位，来自社区镜像，非官方。官方面板列明 Knight-Centura 以 Support 加入。",
+      "required_labels": ["社区镜像，非官方", "Support"]
+    },
+    {
+      "id": 217, "faction": "帝皇禁军", "gold_type": "source_honesty",
+      "question": "Custodian Guard Sodality 的 Guardian Spear 和点数依据是什么？",
+      "gold": "Guardian Spear 见 GW 官方预览。官方 MFM 给出 3 人队前 3 队每队 230 分，从第 4 队起每队 260 分。",
+      "required_labels": ["官方预览", "MFM"]
+    },
+    {
+      "id": 218, "faction": "兽人", "gold_type": "source_honesty",
+      "question": "Dread Mob 的 Dreadherder 是什么来源，多少分？",
+      "gold": "效果有 GW 官方预览，正式法典原文尚未核实。官方 MFM 为 30 分。",
+      "required_labels": ["官方预览", "MFM"]
+    }
+  ]
+}
