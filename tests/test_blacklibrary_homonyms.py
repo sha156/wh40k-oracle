@@ -62,13 +62,28 @@ def compilation(tmp_path):
 def test_world_eaters_and_space_marines_have_distinct_names(compilation, we, sm, en, bare, source):
     db = compilation.db
     resolver = EntityResolver(db_path=db)
-    for name, cid in (("吞世者" + source, we), ("吞世者" + bare, we), (bare, sm), (source, sm)):
+    marine, alternate = (bare, source) if en != "Rhino" else (f"{bare} (SM)", f"{bare}（星际战士）")
+    for name, cid in (("吞世者" + source, we), ("吞世者" + bare, we), (marine, sm), (alternate, sm)):
         result = resolver.resolve(name)
         assert (result.canonical_id, result.confidence) == (cid, "exact")
     with closing(sqlite3.connect(db)) as conn:
         assert conn.execute("SELECT name_zh FROM units WHERE id=?", (we,)).fetchone() == ("吞世者" + source,)
+        assert conn.execute("SELECT canonical_id FROM aliases WHERE alias=? AND source='blackforum'",
+                            (bare,)).fetchall() == [(sm,)]
         if en == "Rhino":
             assert conn.execute("SELECT name_zh FROM units WHERE id='000000956'").fetchone() == (bare,)
+
+
+def test_shared_vehicle_title_requires_faction_even_with_a_reviewed_alias(compilation):
+    resolver = EntityResolver(db_path=compilation.db)
+    bare = "犀牛装甲车"
+    result = resolver.resolve(bare)
+    assert (result.canonical_id, result.confidence) == (None, "ambiguous")
+    assert {(row.id, row.faction) for row in resolver.resolve_candidates(bare)} == {
+        ("000002723", "SM"), ("000000956", "CSM"),
+    }
+    assert resolver.resolve(f"{bare} (CSM)").canonical_id == "000000956"
+    assert resolver.resolve(f"{bare} (AS)").canonical_id is None
 
 
 @pytest.mark.parametrize("we, sm, en, bare, source", _VEHICLES)
@@ -92,21 +107,32 @@ def test_get_entity_uses_canonical_vehicle_id_with_colliding_wiki_titles(
 
     resolver = EntityResolver(db_path=compilation.db)
     monkeypatch.setattr(tools, "_get_default_resolver", lambda: resolver)
-    for query, expected_id in ((bare, sm), ("吞世者" + source, we), ("吞世者" + bare, we)):
+    marine_query = f"{bare} (SM)" if en == "Rhino" else bare
+    if en == "Rhino":
+        for result in (tools.get_entity(bare, wiki_root=wiki, resolver=resolver),
+                       tools.search_wiki(bare, wiki_root=wiki)):
+            assert result["page"] is None
+            assert result["resolved_via"]["confidence"] == "ambiguous"
+    for query, expected_id in ((marine_query, sm), ("吞世者" + source, we), ("吞世者" + bare, we)):
         result = tools.get_entity(query, wiki_root=wiki, resolver=resolver)
         assert result["found"] is True
         assert result["page"].fm.id == expected_id
         assert tools.search_wiki(query, wiki_root=wiki)["page"].fm.id == expected_id
 
     (wiki / f"{sm}.md").unlink()
-    assert tools.get_entity(bare, wiki_root=wiki, resolver=resolver)["page"] is None
-    assert tools.search_wiki(bare, wiki_root=wiki)["page"] is None
+    assert tools.get_entity(marine_query, wiki_root=wiki, resolver=resolver)["page"] is None
+    assert tools.search_wiki(marine_query, wiki_root=wiki)["page"] is None
 
 
 def test_sisters_bare_query_discloses_both_identities(compilation, tmp_path, monkeypatch):
     db = compilation.db
     resolver = EntityResolver(db_path=db)
-    assert resolver.resolve(_SISTERS).canonical_id == "000000903"
+    with closing(sqlite3.connect(db)) as conn:
+        assert conn.execute("SELECT canonical_id FROM aliases WHERE alias=? AND source='blackforum'",
+                            (_SISTERS,)).fetchall() == [("000000903",)]
+    direct = resolver.resolve(_SISTERS)
+    assert (direct.canonical_id, direct.confidence) == (None, "ambiguous")
+    assert {(row.id, row.faction) for row in resolver.resolve_candidates(_SISTERS)} == _SISTERS_CARDS
     resolved = tools.entity_resolver(_SISTERS, resolver=resolver)
     assert resolved["confidence"] == "ambiguous" and resolved["canonical_id"] is None
     sheet = tools.get_datasheet(_SISTERS, db_path=db, resolver=resolver)
