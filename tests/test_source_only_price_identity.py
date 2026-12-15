@@ -238,10 +238,22 @@ def test_unequal_cross_faction_prices_also_remain_unqualified(price_db):
 
 @pytest.mark.parametrize("query", ["102", "Current Squad", "101", "Kaius Alpha"])
 def test_valid_current_canonical_ids_and_names_preserve_exact_prices(price_db, query):
+    with closing(sqlite3.connect(price_db)) as conn, conn:
+        conn.execute("INSERT INTO official_mfm_points SELECT faction_slug,100,kind,section,'Kaius Alpha',"
+                     "tier,models,999,source_url,source_sha256,fetched_at FROM official_mfm_points "
+                     "WHERE unit_name='Kaius' AND tier='YOUR UNIT COSTS'")
     result = calculate(price_db, query)
     assert result["points"] == (90 if query in ("102", "Current Squad") else 999)
     assert result["unit_id"] == ("102" if query in ("102", "Current Squad") else "101")
     assert not result.get("points_only")
+
+
+@pytest.mark.parametrize("query", ["101", "Kaius Alpha"])
+def test_unlisted_canonical_sibling_cannot_reuse_stored_current_price(price_db, query):
+    result = calculate(price_db, query)
+    assert result["unit_id"] == "101" and result["points"] is None
+    assert not result.get("points_only")
+    assert calculate(price_db, "Kaius")["points"] == 100
 
 
 def test_current_canonical_direct_db_path_never_reads_default_db(price_db, monkeypatch):

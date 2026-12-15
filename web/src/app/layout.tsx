@@ -9,7 +9,7 @@ import "@fontsource/barlow-condensed/700.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "40K 规则专家 · Warhammer 40K Rules Copilot",
+  title: "战锤 40K 规则专家",
   description:
     "基于本地规则库的战锤40K规则问答：引用页码可溯源，模拟为期望值/蒙特卡洛估算。",
 };

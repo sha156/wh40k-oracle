@@ -345,6 +345,41 @@ def test_staged_identity_rejects_unverified_matches(database, staged_wiki):
             conn.rollback()
 
 
+def test_legacy_roster_squad_prices_survive_staging(database):
+    from engines.roster import Roster, RosterUnit
+    from engines.roster.points import recompute
+
+    roster = Roster("AC", None, "strike_force", (
+        RosterUnit("000002521", "Prosecutors", 5),
+        RosterUnit("000002521", "Prosecutors", 4),
+        RosterUnit("000002522", "Vigilators", 5),
+    ))
+    priced = recompute(database, roster)
+    assert [unit.points for unit in priced.units] == [50, 45, 55]
+    assert [unit.canonical_id for unit in priced.units] == [unit.canonical_id for unit in roster.units]
+
+
+def test_legacy_roster_rejects_unverified_squad_bindings(database, staged_wiki):
+    if not staged_wiki:
+        return
+    from engines.roster.official import squad_rows
+
+    with closing(sqlite3.connect(database)) as conn:
+        captured = conn.execute("SELECT fetched_at FROM official_mfm_points WHERE unit_name='PROSECUTOR SQUAD'").fetchone()[0]
+        for mutation in (
+            "UPDATE units SET name_en='Prosecutor Squad' WHERE id='000004258'",
+            "UPDATE units SET id='unknown' WHERE id='000004252'",
+            "UPDATE units SET faction_id='ORK' WHERE id='000004252'",
+            "UPDATE units SET name_en='Other Squad' WHERE id='000004252'",
+            "UPDATE units SET id='unknown', name_en='Other Squad' WHERE id='000004252'",
+            "DELETE FROM card_field_sources WHERE entity_id='000004252' AND field='name_zh'",
+            "UPDATE official_mfm_points SET cost=99 WHERE unit_name='PROSECUTOR SQUAD' AND models='5 models'",
+        ):
+            assert conn.execute(mutation).rowcount
+            assert not squad_rows(conn, "AC", "000002521", "Prosecutors", captured), mutation
+            conn.rollback()
+
+
 def test_staged_wiki_lookup_and_wire_budget(database, staged_wiki):
     if not staged_wiki:
         return
@@ -361,7 +396,11 @@ def test_staged_wiki_lookup_and_wire_budget(database, staged_wiki):
         message = _render_loop_message(dict(role='tool', name='get_entity', content=result))
         wire = message['content'].split('\n', 1)[1]
         assert len(wire) <= 4000
-        assert json.loads(wire)['page'] == page.body
+        packed = json.loads(wire)
+        assert packed['page'] == page.body
+        if page.fm.type == 'unit':
+            assert packed['points_sources'] == result['points_sources']
+            assert packed['body_sources']
         assert all(s['book'] in wire for s in page.fm.sources)
         assert result['page'].fm.sources == page.fm.sources
 

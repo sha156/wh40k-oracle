@@ -30,6 +30,7 @@ _PROVIDERS: Dict[str, Any] = {
 # TOOL_SPECS 只有 name+description，缺参数名。补一张 arg 提示表（只读，不改 tools.py）
 # 让模型知道每个工具怎么传参。未列出的工具默认无参数 {}。
 _TOOL_ARG_HINTS: Dict[str, str] = {
+    "list_detachments": '{"faction": "阵营英文名/中文名/ID"}（团策、分队、分遣队清单，区别于单条战略效果）',
     "list_faction_units": '{"faction": "阵营英文名/中文名/ID", "offset": 0, "limit": 20}（总数不受分页限制；不要从 search_wiki 的前十条搜索结果推断总数）',
     "search_wiki": '{"query": "中文关键词"}',
     "get_entity": ('{"name_or_id": "原文名称或准确 ID"}。用户明确查历史资料时，'
@@ -285,6 +286,8 @@ def _scoped_page_payload(payload):
     result = {'identity': identity, 'page': page.body}
     result.update({k: v for k, v in payload.items() if k not in ('page', 'body_sources', 'price_evidence')})
     result['body_sources'] = references
+    if result.get('source_note') and result['source_note'] in page.body and not _fits(result):
+        del result['source_note']
     return result
 
 

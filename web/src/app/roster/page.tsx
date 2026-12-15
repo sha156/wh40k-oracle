@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { SiteHeader } from "@/components/chat/SiteHeader";
+import { apiError } from "@/lib/api-errors.mjs";
+import { unitLabel } from "@/lib/codex-zh";
 import { CritiquePanel } from "@/components/roster/CritiquePanel";
 import { OriginalSummary, RosterImport } from "@/components/roster/RosterImport";
 import {
@@ -106,7 +108,7 @@ export default function RosterPage() {
   const onErr = useCallback((e: unknown) => {
     if (!mountedRef.current) return;
     if ((e as Error).name === "AbortError") return;
-    setError(e instanceof Error ? e.message : "请求失败，请稍后重试。");
+    setError(apiError(e));
   }, []);
 
   // 首载阵营
@@ -249,11 +251,7 @@ export default function RosterPage() {
       })
       .catch((e) => {
         if (ctrl.signal.aborted || (e as Error).name === "AbortError") return;
-        setError(
-          e instanceof Error && e.message.includes("后端返回")
-            ? `点评失败（${e.message}）`
-            : e instanceof Error ? e.message : "点评失败，请稍后重试。",
-        );
+        setError(`点评失败：${apiError(e)}`);
       })
       .finally(() => {
         if (!ctrl.signal.aborted) setCritiquing(false);
@@ -274,7 +272,7 @@ export default function RosterPage() {
 
   return (
     <>
-      <SiteHeader context="军表实验室 · ROSTER" active="军表实验室" />
+      <SiteHeader context="军表实验室" active="军表实验室" />
       <main className="mx-auto max-w-[1180px] px-5 pt-[22px] pb-20 max-tablet:px-2.5 max-tablet:pt-4">
         {error ? (
           <p role="alert" className="mb-4 border border-redfont/40 bg-[#1a0d0d] px-4 py-3 font-mono text-[12.5px] break-all text-[#d99]">
@@ -307,7 +305,7 @@ export default function RosterPage() {
             >
               <option value="">未选（强化不校验）</option>
               {original?.formation && <option value={IMPORTED_FORMATION}>
-                原表 · {original.formation.names.length} 个分队 · {original.formation.dp} DP
+                原表 · {original.formation.names.length} 个分队 · {original.formation.dp} 分遣点
               </option>}
               {detachments.map((d) => (
                 <option key={d.id} value={d.id}>
@@ -355,7 +353,7 @@ export default function RosterPage() {
                         className="flex w-full items-baseline justify-between border-b border-[#1a2624] px-3 py-1.5 text-left hover:bg-[#14262a]"
                       >
                         <span className="text-[13px] text-bone">
-                          {u.nameZh ?? u.nameEn}
+                          {unitLabel(u)}
                         </span>
                         {u.pts ? (
                           <span className="font-cond text-[11px] text-gold">{u.pts}</span>
@@ -412,6 +410,7 @@ export default function RosterPage() {
               {critiquing ? "点评解算中…" : "强度点评"}
             </button>
             <CritiquePanel
+              names={new Map(units.map(unit => [unit.canonicalId, unitLabel(unit)]))}
               report={critique && critique.sig === validationSig ? critique.report : null}
               loading={critiquing}
             />

@@ -14,6 +14,7 @@ import type {
   Verdict,
 } from "./answer";
 import { validAnswer } from "./answer-validation.mjs";
+import { request } from "./api-errors.mjs";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE?.replace(/\/$/, "") ?? "http://localhost:8000";
@@ -93,15 +94,13 @@ export async function streamChat(
   handlers: ChatHandlers,
   opts: { signal?: AbortSignal; sessionId?: string } = {},
 ): Promise<void> {
-  const resp = await fetch(`${API_BASE}/chat`, {
+  const resp = await request(`${API_BASE}/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question, context, session_id: opts.sessionId }),
     signal: opts.signal,
   });
-  if (!resp.ok || !resp.body) {
-    throw new Error(`后端返回 ${resp.status}`);
-  }
+  if (!resp.body) throw new Error("未收到完整回答，请重新提问。");
 
   const reader = resp.body.getReader();
   const decoder = new TextDecoder();

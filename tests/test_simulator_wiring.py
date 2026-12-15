@@ -91,11 +91,11 @@ def test_resolve_unit_not_found():
     assert out["ok"] is False and out["reason"] == "not_found"
 
 
-def test_resolve_unit_fuzzy_warns_but_proceeds():
+def test_resolve_unit_fuzzy_needs_confirmation():
     from agent.tools import _resolve_unit
     rv = _FakeResolver({"歪名": _Res("000000001", "Warboss", "fuzzy", [])})
     out = _resolve_unit("歪名", resolver=rv)
-    assert out["ok"] is True and "warning" in out
+    assert not out['ok'] and out['suggestions'] == ['Warboss']
 
 
 # ---- 真实库端到端 ----

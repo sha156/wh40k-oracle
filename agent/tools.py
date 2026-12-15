@@ -20,11 +20,12 @@ from types import MappingProxyType
 from typing import Any, Callable, Dict, List, Optional
 
 from db_compile.calc_points import UnitPoints, calc_points as _calc_points_impl
+from agent.catalogue_tool import list_detachments
 from db_compile.entity_resolver import EntityResolver, _FACTION_QUALIFIED, load_unit_aliases
 from db_compile.lifecycle import Lifecycle, read_only
 from db_compile.tool_provenance import body_sources, citation, public_profile_preview, with_ledger_points_sources
 from wiki_engine.models import WikiIndexEntry, WikiPage, WikiPageFrontmatter, slugify
-from wiki_engine.lifecycle import current_page
+from wiki_engine.lifecycle import current_page, filter_detachment_links, removed_rule_result
 from wiki_engine.operations.query_op import (
     entry_path, find_entity, find_entity_by_id, find_title_substring_entries,
     load_entry_page, load_index, matching_enhancements, read_page_header, search_entities,
@@ -66,6 +67,10 @@ def _import_app():
 def search_wiki(query: str, wiki_root: Optional[Path] = None) -> Dict[str, Any]:
     """Return a canonical entity page or search indexed wiki titles and summaries."""
     wiki_root = wiki_root or WIKI_ROOT
+    policy = Lifecycle.from_path(DB_PATH)
+    history = removed_rule_result(query, policy, DB_PATH)
+    if history:
+        return dict(history, results=[])
     resolved = entity_resolver(query)
     if resolved["confidence"] == "ambiguous":
         return {"found": True, "page": None, "results": [],
@@ -76,9 +81,8 @@ def search_wiki(query: str, wiki_root: Optional[Path] = None) -> Dict[str, Any]:
         return {"found": False, "page": None, "results": [],
                 "note": "wiki/index.md 不存在或为空"}
 
-    policy = Lifecycle.from_path(DB_PATH)
-
     def accept(page):
+        filter_detachment_links(page, wiki_root, policy)
         return current_page(page.fm, policy)
 
     canonical_id = resolved["canonical_id"] if resolved["confidence"] == "exact" else None
@@ -91,18 +95,45 @@ def search_wiki(query: str, wiki_root: Optional[Path] = None) -> Dict[str, Any]:
                   and entity_resolver(resolved["name_en"])["confidence"] != "ambiguous"):
             return {"found": False, "page": None, "results": [], "resolved_via": resolved}
     if page is not None:
-        return {"found": True, "page": page, "results": []}
+        return dict(_entity_page_result(page, None, DB_PATH), results=[])
 
     title_hits = find_title_substring_entries(query, index)
     if len(title_hits) == 1:
         page = load_entry_page(title_hits[0], wiki_root)
         if page is not None and accept(page):
-            return {"found": True, "page": page, "results": []}
+            return dict(_entity_page_result(page, None, DB_PATH), results=[])
 
     ranked = search_entities(query, index)
     current = (entry for entry in ranked if _current_wiki_entry(entry, wiki_root, policy))
     results = list(islice(current, 10))
+    if policy is not None:
+        _refresh_price_summaries(results, wiki_root, DB_PATH)
     return {"found": bool(results), "page": None, "results": results}
+
+
+def _refresh_price_summaries(results, wiki_root, db_path):
+    from db_compile.current_prices import CurrentPrices
+    from db_compile.mfm_sync import verified_enhancement_costs
+
+    priced = [entry for entry in results if entry.type in ('unit', 'enhancement')
+              and re.search(r'\d+\s*分|分数未知', entry.summary)]
+    if not priced:
+        return
+    with closing(read_only(db_path)) as conn:
+        enhancements = verified_enhancement_costs(conn)
+        units = CurrentPrices(conn) if any(e.type == 'unit' for e in priced) else None
+        for entry in priced:
+            page = load_entry_page(entry, wiki_root)
+            if page is None:
+                entry.summary = ''
+            elif entry.type == 'enhancement' and enhancements is not None:
+                cost = enhancements.get(page.fm.id)
+                label = f'{cost} 分' if cost is not None else '分数未知'
+                entry.summary = re.sub(r'^(?:\d+\s*分|分数未知)', label, entry.summary)
+            elif entry.type == 'unit' and units.has_ledger:
+                schedule = units.current_price(page.fm.id)
+                entry.summary = '、'.join(f"{row['tier']} {row['models']} {row['cost']} 分"
+                                         for row in schedule['mfm']['tiers']) if schedule else '分数未知'
 
 
 # ⚠️ 与 #63 / #109 同型：解析器返回的是「这条名字映射路径的状态」，不是「世上有没有这个东西」。
@@ -347,6 +378,18 @@ def entity_resolver(name: str, resolver: Optional[EntityResolver] = None) -> Dic
             out["note"] = _RESOLVER_MISS_NOTE
     elif result.confidence == "fuzzy":
         out["note"] = _FUZZY_DECLARE_NOTE
+    if hasattr(r, 'resolve_candidates'):
+        identities = r.resolve_candidates(name)
+        if identities:
+            out['identities'] = [asdict(row) for row in identities]
+            if any(row.match == 'legacy' for row in identities):
+                if len(identities) > 1:
+                    out.update(canonical_id=None, name_en=None, confidence='ambiguous', suggestions=[],
+                               candidates=[f'{row.name_en} ({row.faction})' for row in identities],
+                               note=_RESOLVER_AMBIGUOUS_NOTE)
+                out['note'] = '旧译名，仅用于核对兵牌身份。' + out.get('note', '')
+                if out['confidence'] == 'none':
+                    out['suggestions'] = [f'{row.name_en} ({row.faction})' for row in identities]
     return out
 
 
@@ -375,7 +418,17 @@ def _attach_preview_prices(out, db_path, uid, name_en, name_zh):
 def _entity_page_result(page: WikiPage, resolved_via: Any,
                         db_path: Optional[Path] = None) -> Dict[str, Any]:
     out = {"found": True, "page": page, "resolved_via": resolved_via}
-    if (page.fm.version or {}).get('source') == 'scoped-db':
+    if page.fm.type == 'enhancement' and db_path and Path(db_path).is_file():
+        from db_compile.mfm_sync import verified_enhancement_costs
+        with closing(read_only(db_path)) as conn:
+            prices = verified_enhancement_costs(conn)
+        if prices is not None:
+            page.fm.cost = prices.get(page.fm.id)
+            label = f'{page.fm.cost} 分' if page.fm.cost is not None else '分数未知'
+            page.body = re.sub(r'(?m)^(\*\*分数\*\*：)?(?:\d+ 分|分数未知)',
+                               lambda match: (match[1] or '') + label, page.body)
+    scoped = (page.fm.version or {}).get('source') == 'scoped-db'
+    if scoped:
         from db_compile.mirror11 import source_note
         fields = [dict(source, label=source['book'], field=source['section'], name=source['book'])
                   for source in page.fm.sources]
@@ -383,7 +436,6 @@ def _entity_page_result(page: WikiPage, resolved_via: Any,
         out['source_note'] = source_note(fields)
         if page.fm.type == 'unit':
             _attach_preview_prices(out, db_path, page.fm.id, page.fm.name_en, page.fm.name_zh)
-        return out
     if (page.fm.version or {}).get("source") == "official-db":
         # A merged card can cite a patch that only changes one keyword. Its
         # page-level source list is not provenance for every stat/ability.
@@ -394,13 +446,20 @@ def _entity_page_result(page: WikiPage, resolved_via: Any,
             "引用具体技能时，优先用 rag_search 实际取回的规则正文及页码；"
             "未定位原文的字段标注「结构库兵牌」，不要套用关联补丁的页码。")
     if page.fm.type == "unit" and db_path is not None and Path(db_path).exists():
-        from contextlib import closing
-        import sqlite3
+        import json
+        from db_compile.current_prices import CurrentPrices
+        from db_compile.tool_provenance import canonical_points_source
+        from wiki_engine.from_db import refresh_unit_price
         from db_compile.coverage_notes import coverage_note
 
         from db_compile.datasheet import load_abilities
 
-        with closing(sqlite3.connect(str(db_path))) as conn:
+        with closing(read_only(db_path)) as conn:
+            schedule = refresh_unit_price(page, CurrentPrices(conn))
+            if schedule:
+                out['points_sources'] = [canonical_points_source(json.dumps(schedule), schedule['points'])]
+            if scoped:
+                return out
             note = coverage_note(conn, unit_id=page.fm.id)
             official = (load_abilities(conn, str(page.fm.id))
                         if str(page.fm.id).isdigit() else [])
@@ -568,6 +627,9 @@ def get_entity(
     if homonym:
         return {"found": False, "page": None, "resolved_via": homonym, "note": homonym["note"]}
     policy = Lifecycle.from_path(path)
+    history = removed_rule_result(name_or_id, policy, path)
+    if history:
+        return history
     resolved = None
     matches = _lifecycle_lookup(path, policy, name_or_id, by_id=True)
     exact_archived = any(m["lifecycle"] for m in matches)
@@ -608,6 +670,7 @@ def get_entity(
     index = load_index(wiki_root)
 
     def accept(page):
+        filter_detachment_links(page, wiki_root, policy)
         return current_page(page.fm, policy)
 
     if name_or_id.strip().isdigit():
@@ -713,7 +776,7 @@ def get_entity(
         return {"found": False, "page": None, "resolved_via": resolved,
                 "suggestions": list(resolved["suggestions"]),
                 "note": _RESOLVER_NEAR_MISS_NOTE + title_hint}
-    if resolved["confidence"] == "ambiguous" and not reviewed_ambiguity:
+    if resolved["confidence"] == "ambiguous" and not reviewed_ambiguity and not resolved.get("identities"):
         # Chinese aliases may themselves collapse same-named faction copies.
         # Expand those candidates before asking the model to re-query, so it
         # can choose a qualified identity rather than taking a hidden sibling.
@@ -1118,6 +1181,9 @@ def calc_points(
             official = None
         resolved = _resolve_for_points(str(query), resolver)
         canonical_id = (resolved or {}).get("canonical_id")
+        if canonical_id and resolved.get('confidence') == 'fuzzy':
+            resolved = {**resolved, 'suggestions': [resolved['name_en']]}
+            canonical_id = None
         # Exact price identity beats a fuzzy sibling or a partial canonical name
         # index. Equal prices across factions remain ambiguous. An unambiguous
         # exact canonical match keeps its existing valid ID/current-tier path.
@@ -1142,10 +1208,6 @@ def calc_points(
                     "resolved_via": {"canonical_id": canonical_id,
                                      "confidence": resolved.get("confidence")},
                 }
-                # 名字解析成功 ≠ 名字精确：模糊命中（拼错/简称）也会给出一个确定的点数，
-                # 不声明的话用户看不出这个数字属于另一个名字的单位。
-                if resolved.get("confidence") == "fuzzy":
-                    entry["note"] = (entry.get("note") or "") + _FUZZY_DECLARE_NOTE
                 # 名字解析成功 ≠ 名字无歧义：中文名索引是扁平表，四选一也会报 exact（#118）
                 if _attach_sibling_prices(entry, db_path, retry.unit_id):
                     entry["note"] = _POINTS_FACTION_NOTE
@@ -1210,9 +1272,14 @@ def _points_for_candidates(
     """`Helbrute (WE)` 形式的候选串 → 各自的 `候选名/阵营/点数`；一个都解析不到则返回空表。"""
     out: List[Dict[str, Any]] = []
     for cand in candidates:
-        cid = (_resolve_for_points(cand, resolver) or {}).get("canonical_id")
-        if not cid:
+        resolved = _resolve_for_points(cand, resolver) or {}
+        cid = resolved.get('canonical_id')
+        if not cid or resolved.get('confidence') != 'exact':
             continue
+        if not out:
+            siblings = _same_name_disclosure(db_path, cid)
+            if siblings and {row['candidate'] for row in siblings} == set(candidates):
+                return [{**row, 'is_the_one_answered_above': False} for row in siblings]
         r = _calc_points_impl(db_path, [cid])[0]
         out.append({"candidate": cand, "unit_id": r.unit_id,
                     "name_en": r.name_en, "points": r.points, "note": r.note,
@@ -1344,14 +1411,19 @@ def get_datasheet(
     # 中文层加载与两源冲突检测，于是任一环节抛异常时，不仅中文层没了，「数值以官方英文为准」
     # 那句**诚实披露也一并消失**，且全程无日志——正是 CLAUDE.md 明令的「except 分支必须打
     # 显眼日志」违例。合并回去就等于让披露重新可被静默吞掉。
-    zh = None
+    zh = community = None
     try:
         from db_compile.blacklibrary import load_zh_detail
-        zh = load_zh_detail(db_path, ds.unit_id)
+        from db_compile.blacklibrary_cards import card_sources
+        detail = load_zh_detail(db_path, ds.unit_id)
+        with closing(sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True)) as conn:
+            zh, community = card_sources(conn, db_path, ds.unit_id, detail)
     except Exception as exc:  # noqa: BLE001
         # 表不存在/未建中文层是预期情形（中文层可选），但要留痕，不能装作没发生
         _log.warning("get_datasheet：黑图书馆中文层加载失败（unit_id=%s）：%s", ds.unit_id, exc)
     entries, faction_labels = split_ability_entries((zh or {}).get("能力"))
+    if community is not None:
+        entries, faction_labels = community["entries"], community["labels"]
     localized = matched_ability_entries(entries, abilities)
     if faction_labels:
         out["blacklibrary_faction_labels"] = faction_labels
@@ -1466,7 +1538,7 @@ def _supports_errors_channel(fn: Any) -> bool:
 
 
 def rag_search(query: str, app_module: Optional[Any] = None, *, supporting_blocks=None,
-               required_sections=()) -> Dict[str, Any]:
+               required_sections=(), scope='general') -> Dict[str, Any]:
     """现有混合检索（兜底）。只读调用 app.py 的 load_resources/build_bm25/hybrid_retrieve，
     不修改 app.py 本身。
 
@@ -1497,6 +1569,8 @@ def rag_search(query: str, app_module: Optional[Any] = None, *, supporting_block
             kwargs["errors"] = retrieval_errors
         if required_sections:
             kwargs["required_sections"] = required_sections
+        if scope != 'general':
+            kwargs['scope'] = scope
         passages = app.hybrid_retrieve(**kwargs)
 
         if not passages and retrieval_errors:
@@ -1599,10 +1673,10 @@ def _resolve_unit(name: str, resolver: Optional[EntityResolver] = None) -> Dict[
     if cid is None:
         return {"ok": False, "reason": "not_found", "input": name,
                 "note": f"未解析到单位『{name}』（译名未收录或拼写不符），请换用更精确的名称"}
-    out = {"ok": True, "canonical_id": cid, "name_en": name_en, "confidence": conf}
     if conf == "fuzzy":
-        out["warning"] = f"『{name}』为模糊匹配到 {name_en}，若非此单位请用更精确的名称"
-    return out
+        return {'ok': False, 'reason': 'near_miss_only', 'input': name, 'suggestions': [name_en],
+                'note': f'「{name}」仅模糊匹配到 {name_en}，请确认兵牌后再模拟。'}
+    return {"ok": True, "canonical_id": cid, "name_en": name_en, "confidence": conf}
 
 
 def _report_to_dict(rep) -> Dict[str, Any]:
@@ -2011,6 +2085,7 @@ def archive_answer(title: str, content: str) -> Dict[str, Any]:
 # domain payloads consumed by their existing engines, not injection parameters.
 PUBLIC_TOOL_ARGUMENTS = MappingProxyType({
     "list_faction_units": frozenset({"faction", "offset", "limit"}),
+    "list_detachments": frozenset({"faction"}),
     "search_wiki": frozenset({"query"}),
     "get_entity": frozenset({"name_or_id", "include_historical"}),
     "get_keyword_definition": frozenset({"keyword"}),
@@ -2028,6 +2103,7 @@ PUBLIC_TOOL_ARGUMENTS = MappingProxyType({
 
 TOOL_SPECS: List[Dict[str, str]] = [
     {"name": "list_faction_units", "description": "阵营完整单位清单/兵牌数量：当前结构库总数、分页单位列表及官方 MFM 每页单位数；点数条目不等于已收录兵牌"},
+    {"name": "list_detachments", "description": "列举阵营的分队、分遣队、团策（Detachment），按官方 MFM 匹配对战表，另列本地目录差异"},
     {"name": "search_wiki", "description": "LLM Wiki Query：先查 index.md 定位，再全文检索"},
     {"name": "get_entity", "description": "读实体页（自动实体解析）"},
     {"name": "get_keyword_definition", "description": "USR/核心概念定义"},
@@ -2046,6 +2122,7 @@ TOOL_SPECS: List[Dict[str, str]] = [
 
 TOOLS: Dict[str, Callable[..., Dict[str, Any]]] = {
     "list_faction_units": list_faction_units,
+    "list_detachments": list_detachments,
     "search_wiki": search_wiki,
     "get_entity": get_entity,
     "get_keyword_definition": get_keyword_definition,

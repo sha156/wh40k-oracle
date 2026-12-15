@@ -93,6 +93,11 @@ def _derive_cites(
                  section=source.get("section"), url=source.get("url"), term=source.get("term"),
                  capture_date=source.get("capture_date"))
 
+    for inventory in recorder.get_results('list_detachments'):
+        if inventory.get('detachments'):
+            _add('Munitorum Field Manual', section=f"{inventory['faction']} · {inventory['date']}",
+                 url=inventory['detachments'][0]['source'])
+
     # 关键词定义页（核心规则术语）——provenance，非伪造页码
     for kw_res in recorder.get_results("get_keyword_definition"):
         if isinstance(kw_res, dict) and kw_res.get("found"):
@@ -288,6 +293,8 @@ def _derive_trace_warn(trace: List[TraceStep]) -> Optional[str]:
 
 def _fallback_verdict(prose: str) -> Verdict:
     """结构化失败时：散文整段做 lede，标签中性。"""
+    prose = re.sub(r'(?m)^[ \t]*#{1,6}[ \t]+', '', prose)
+    prose = re.sub(r'(《[^》\n]+》)\s*第\s*0\s*页', r'\1', prose)
     return Verdict(label="参谋回复", labelEn="Advisory", lede=to_richtext(prose))
 
 
@@ -550,7 +557,7 @@ def format_answer(
 
         prose = _GROUPED_PAGE_REF.sub(inline_grouped_pages, prose)
     structured: Dict[str, Any] = {}
-    if source_procedure:
+    if source_procedure or agent_result.verbatim:
         lede, *paragraphs = prose.split("\n\n")
         structured = {"verdict": {"lede": lede}, "calc": paragraphs}
     elif procedure and (paragraphs := scoped_paragraphs(prose, procedure)):

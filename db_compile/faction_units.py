@@ -9,6 +9,17 @@ from wiki_engine.from_db import FACTION_DIRS
 from wiki_engine.models import FACTION_NAMES
 
 
+def matching_factions(factions, faction):
+    from engines.roster.black_library import _FACTIONS
+
+    key = faction.strip().casefold().replace('’', "'")
+    return [(fid, name) for fid, name in factions if key in {
+        label.casefold().replace('’', "'") for label in (
+            fid, name, FACTION_DIRS.get(fid, ''), FACTION_NAMES.get(fid, ''), *_FACTIONS.get(fid, ()))
+        if label
+    }]
+
+
 def list_faction_units(db_path, faction, *, offset=0, limit=20):
     if (not isinstance(faction, str) or not faction.strip()
             or type(offset) is not int or offset < 0
@@ -19,12 +30,8 @@ def list_faction_units(db_path, faction, *, offset=0, limit=20):
     if not path.is_file():
         return {"found": False, "error": True, "note": "结构库不存在；不能据此断言阵营有 0 个单位。"}
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as conn:
-        key = faction.strip().casefold()
         factions = list(conn.execute("SELECT id, name FROM factions"))
-        hits = [(fid, name) for fid, name in factions if key in {
-            fid.casefold(), name.casefold(), FACTION_DIRS.get(fid, "").casefold(),
-            FACTION_NAMES.get(fid, "").casefold(),
-        }]
+        hits = matching_factions(factions, faction)
         if len(hits) != 1:
             return {"found": False, "note": "阵营未精确匹配；请使用候选阵营名称或 ID，未知不等于单位数为零。",
                     "factions": [{"id": fid, "name": name} for fid, name in factions]}

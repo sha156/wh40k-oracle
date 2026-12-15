@@ -1,5 +1,6 @@
 /** 图鉴（Codex）后端只读 API 客户端（Stage 4）。 */
 import type { EntityCard } from "./answer";
+import { request } from "./api-errors.mjs";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE?.replace(/\/$/, "") ?? "http://localhost:8000";
@@ -24,8 +25,7 @@ export interface UnitRow {
 }
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const resp = await fetch(`${API_BASE}${path}`, { signal });
-  if (!resp.ok) throw new Error(`后端返回 ${resp.status}`);
+  const resp = await request(`${API_BASE}${path}`, { signal });
   return (await resp.json()) as T;
 }
 

@@ -65,7 +65,9 @@ def test_all_name_misses_keep_raw_hits_out_of_chat(tool, args):
         "get_datasheet": {"found": False, "datasheet": None},
     }[tool]
     result, body, cites = render([call(tool, **args)], [], **{tool: lambda **kwargs: payload})
-    assert result.tool_calls == [tool, "rag_search"] and "Unrelated" in result.answer
+    assert 'Unrelated' not in result.answer and not result.sources
+    if tool in ('entity_resolver', 'get_entity'):
+        assert result.tool_calls == [tool]
     assert not cites
     for text in result.chat_answer, body:
         assert "Alpha" in text and "Unrelated" not in text

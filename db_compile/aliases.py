@@ -10,6 +10,8 @@ aliases 表 schema 天生支持多→一（主键 alias+lang+source），可容�
 from __future__ import annotations
 
 import glob
+import json
+from functools import lru_cache
 import os
 import re
 import sqlite3
@@ -20,6 +22,30 @@ from wiki_compile.extract import parse_heading
 from corpus_policy import is_excluded_source
 
 _CJK = re.compile(r"[一-鿿]")
+
+# Identity-only review. Bind a spelling to its evidence and verify its target
+# against the database before accepting it. No retired rules are imported.
+REVIEWED_SHORT_FORMS = {
+    '基利曼': ('基里曼', 'Roboute Guilliman', 'SM', 'community:基里曼 / Phase 0 spelling review 2026-12-15'),
+}
+
+
+@lru_cache(maxsize=1)
+def historical_identities():
+    """The pre-retirement alias/units join, scoped to corpus_policy spellings."""
+    source = Path(__file__).with_name('legacy_unit_names.json')
+    snapshot = json.loads(source.read_text(encoding='utf-8'))
+    return tuple(tuple(row) for row in snapshot['rows'])
+
+
+def unit_alias_rows(conn):
+    """Keep every source row, including collisions hidden by load_zh_aliases."""
+    cols = {row[1] for row in conn.execute('PRAGMA table_info(aliases)')}
+    if not {'alias', 'canonical_id', 'lang'} <= cols:
+        return []
+    source = 'source' if 'source' in cols else 'NULL'
+    return conn.execute(f"SELECT alias,canonical_id,{source} FROM aliases WHERE lang='zh' "
+                        "ORDER BY alias,canonical_id").fetchall()
 _LATIN = re.compile(r"[A-Za-z]")
 SOURCE = "data_refined"
 

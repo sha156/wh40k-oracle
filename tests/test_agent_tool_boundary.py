@@ -18,6 +18,7 @@ from web_api import main
 # Reviewed against the actual model catalog, independently of raw signatures.
 PUBLIC_ARGS = {
     "list_faction_units": {"faction": "Space Marines", "offset": 1, "limit": 2},
+    "list_detachments": {"faction": "Space Marines"},
     "search_wiki": {"query": "fixture"},
     "get_entity": {"name_or_id": "fixture", "include_historical": True},
     "get_keyword_definition": {"keyword": "fixture"},

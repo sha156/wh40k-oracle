@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 
 import type { FactionRow, UnitRow } from "@/lib/codex";
+import { unitLabel } from "@/lib/codex-zh";
 
 interface UnitPickerProps {
   label: string; // 攻方 / 守方
@@ -36,7 +37,7 @@ export function UnitPicker({
     return units.filter(
       (u) =>
         u.nameEn.toLowerCase().includes(q) ||
-        (u.nameZh ?? "").toLowerCase().includes(q),
+        unitLabel(u).toLowerCase().includes(q),
     );
   }, [units, query]);
 
@@ -52,7 +53,7 @@ export function UnitPicker({
           {label}
         </span>
         <span className="min-w-0 flex-1 truncate text-right font-cond text-[12.5px] tracking-[1px] text-[#e8ddd0]">
-          {selected ? (selected.nameZh ?? selected.nameEn) : "未选择"}
+          {selected ? unitLabel(selected) : "未选择"}
         </span>
       </div>
       <div className="flex gap-2 border-b border-panel-line p-2.5">
@@ -95,13 +96,8 @@ export function UnitPicker({
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] text-bone">
-                    {u.nameZh ?? u.nameEn}
+                    {unitLabel(u)}
                   </span>
-                  {u.nameZh ? (
-                    <span className="block truncate font-cond text-[10.5px] tracking-[1px] text-[#6f827c] uppercase">
-                      {u.nameEn}
-                    </span>
-                  ) : null}
                 </span>
                 {u.pts ? (
                   <span className="flex-none font-cond text-[11px] text-gold">

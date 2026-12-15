@@ -16,11 +16,11 @@ function cellStyle(v: number | null): string {
   return `text-cyan-glow`.concat(a > 0.5 ? " font-bold" : "");
 }
 
-function UnitScoreRow({ a }: { a: UnitAssessment }) {
+function UnitScoreRow({ a, name }: { a: UnitAssessment; name: string }) {
   if (!a.assessed) {
     return (
       <tr className="border-b border-[#1a2624]">
-        <td className="px-3 py-1.5 text-[12.5px] text-bone">{a.nameEn}</td>
+        <td className="px-3 py-1.5 text-[12.5px] text-bone">{name}</td>
         <td colSpan={4} className="px-3 py-1.5 text-[11.5px] text-[#7d8a86] italic">
           {a.note}
         </td>
@@ -31,7 +31,7 @@ function UnitScoreRow({ a }: { a: UnitAssessment }) {
   return (
     <tr className="border-b border-[#1a2624] hover:bg-[#14262a]">
       <td className="px-3 py-1.5">
-        <span className="text-[12.5px] text-bone">{a.nameEn}</span>
+        <span className="text-[12.5px] text-bone">{name}</span>
         <span className="ml-1.5 font-mono text-[10px] text-[#6f827c]">
           {a.phase === "melee" ? "近战" : "射击"} · {a.points ?? "?"}分
         </span>
@@ -49,10 +49,12 @@ function UnitScoreRow({ a }: { a: UnitAssessment }) {
 }
 
 export function CritiquePanel({
+  names,
   report,
   loading,
 }: {
   report: CritiqueReport | null;
+  names: ReadonlyMap<string, string>;
   loading: boolean;
 }) {
   if (loading) {
@@ -97,7 +99,7 @@ export function CritiquePanel({
           <tbody>
             {/* 同一 datasheet 可合法多份（key 必含 index 防碰撞） */}
             {report.assessments.map((a, i) => (
-              <UnitScoreRow key={`${a.canonicalId}-${i}`} a={a} />
+              <UnitScoreRow key={`${a.canonicalId}-${i}`} a={a} name={names.get(a.canonicalId) ?? a.nameEn} />
             ))}
           </tbody>
         </table>

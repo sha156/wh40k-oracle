@@ -298,9 +298,29 @@ def load_keyword_zh(conn) -> Dict[str, str]:
         return {}
 
 
+def refresh_unit_price(page, prices):
+    """Replace the generated composition block in memory, preserving other sections."""
+    if not prices.has_ledger:
+        return None
+    schedule = prices.current_price(str(page.fm.id))
+    page.fm.version = dict(page.fm.version or {})
+    page.fm.points = None
+    page.fm.version['points'] = 'historical / unmatched'
+    lines = ['当前官方 MFM 未核实点数。']
+    if schedule:
+        page.fm.points = {_clean_desc(it['desc']): it['cost'] for it in schedule['items']}
+        page.fm.version['points'] = 'MFM ' + schedule['mfm']['fetched_at']
+        lines = _unit_price_lines(schedule)
+    block = '## 单位构成\n' + '\n'.join(lines) + '\n\n'
+    page.body, count = re.subn(r'(?ms)^## 单位构成\s*\n.*?(?=^## |\Z)', lambda _: block, page.body)
+    if not count and schedule:
+        page.body = page.body.rstrip() + '\n\n' + block
+    return schedule
+
+
 def render_unit(conn, uid: str, faction_zh: str,
                 zh_kw: Optional[Dict[str, str]] = None, *,
-                include_price_schedule: bool = True) -> Tuple[WikiPage, List[Dict]]:
+                include_price_schedule: bool = True, prices=None) -> Tuple[WikiPage, List[Dict]]:
     """渲染单个单位为 WikiPage（数值与关键词官方、单位/武器中文名取黑图层）。"""
     zh_kw = load_keyword_zh(conn) if zh_kw is None else zh_kw
     u, models, weapons, abils, zd = _fetch_unit(conn, uid)
@@ -325,7 +345,9 @@ def render_unit(conn, uid: str, faction_zh: str,
     if len(zabils or []) < len(abils):
         zabils = []
 
-    pj = json.loads(u["points_json"] or "{}")
+    from db_compile.current_prices import CurrentPrices
+    prices = prices or CurrentPrices(conn)
+    pj = json.loads(prices.points_json(uid, u["points_json"]) or "{}")
     kw = json.loads(u["keywords_json"] or "{}")
     fetched = (pj.get("mfm") or {}).get("fetched_at", "")
     is_historical = (pj.get("mfm") or {}).get("current") is False
@@ -509,15 +531,18 @@ def generate_faction(conn, fid: str, wiki_root: Path,
     used_slugs: Dict[str, int] = {}
     zh_kw = load_keyword_zh(conn)          # 全阵营共用一份，别每个单位查一次
     from db_compile.lifecycle import Lifecycle
+    from db_compile.current_prices import CurrentPrices
     from wiki_engine.lifecycle import mark_page
     policy = Lifecycle(conn)
+    prices = CurrentPrices(conn)
     for uid, name_en, name_zh in units:
         base = slugify(name_en or name_zh or uid)
         used_slugs[base] = used_slugs.get(base, 0) + 1
         if unit_ids is not None and uid not in unit_ids:
             continue
         slug = base if used_slugs[base] == 1 else "{}-{}".format(base, used_slugs[base])
-        page, drift = render_unit(conn, uid, faction_zh, zh_kw, include_price_schedule=include_price_schedule)
+        page, drift = render_unit(conn, uid, faction_zh, zh_kw, include_price_schedule=include_price_schedule,
+                                  prices=prices)
         if policy.has_decisions("unit"):
             mark_page(page, policy, faction=fid)
         if page.fm.lifecycle:

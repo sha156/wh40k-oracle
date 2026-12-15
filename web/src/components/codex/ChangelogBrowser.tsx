@@ -4,14 +4,15 @@ import { useEffect, useState } from "react";
 
 import { Blocks, SectionList } from "@/components/codex/Blocks";
 import { OfficialSources } from "@/components/codex/OfficialSources";
+import { Original } from "./Original";
 import {
   fetchChangelog,
   fetchChangelogFaction,
-  WikiApiError,
   type ChangelogFactionPage,
   type ChangelogFactionSummary,
   type ChangelogIndex,
 } from "@/lib/wiki";
+import { apiHint } from "@/lib/api-errors.mjs";
 
 /**
  * 图鉴 · 规则变更清单页签：28 个阵营包的官方「规则更新」章节 + 通用规则更新。
@@ -28,17 +29,6 @@ import {
  * 暗面板上的 emoji 还常因字体回退变成灰底方块，反倒不如文字清楚。
  */
 const NEW_LABEL = "新增";
-
-function apiHint(e: unknown, what: string): string {
-  const status = e instanceof WikiApiError ? e.status : 0;
-  if (status === 503) {
-    return `${what}没取到（503）：后端读不到变更清单，或清单与阵营页对不上账（后端日志里有点名）。它是离线生成物 wiki/changelog/，容器化部署要确认 wiki/ 只读卷挂上了。`;
-  }
-  if (status === 404) {
-    return `${what}没取到（404）：后端查无此阵营包。`;
-  }
-  return `${what}没取到（${e instanceof Error ? e.message : String(e)}）。`;
-}
 
 /** 增量数量标：0 条时不画（画个灰色的 0 只会让人以为它没加载出来） */
 function NewTag({ n }: { n: number }) {
@@ -218,9 +208,7 @@ export function ChangelogBrowser({ onError }: { onError?: () => void }) {
                 <span className="font-cond text-[15px] font-bold tracking-[2px] text-white uppercase [text-shadow:0_1px_2px_#000]">
                   {page.nameZh}
                 </span>
-                <span className="font-cond text-[12.5px] tracking-[1px] text-[#cfe3e8] uppercase">
-                  {page.nameEn}
-                </span>
+                <Original label="查看阵营包原名">{page.nameEn}</Original>
                 <span className="ml-auto font-cond text-[12px] tracking-[1px] text-[#e8ddd0]">
                   {page.version}
                 </span>

@@ -15,7 +15,7 @@ from db_compile.ability_localization import (ability_content_text,
                                              localized_ability_name,
                                              matched_ability_entries,
                                              split_ability_entries)
-from web_api.contract import Ability, DamagedProfile, EntityCard, Stat, WeaponRow
+from web_api.contract import Ability, BlackLibraryText, DamagedProfile, EntityCard, Stat, WeaponRow
 from web_api.keyword_refs import (KW_CLOSE, KW_OPEN, ability_spans, resolve_all,
                                   strip_markers)
 from web_api.richtext import to_richtext
@@ -122,6 +122,12 @@ def _zh_ability(item: dict) -> Ability:
     return _ability(tag, name, item.get("contentHtml"), ability_content_text(item.get("content")))
 
 
+def _community_ability(item: dict) -> Ability:
+    ability = _zh_ability(item)
+    ability.name = re.sub(r"\s*[（(]\s*\d+\s*(?:分|点数|pts?)\s*[）)]\s*$", "", ability.name, flags=re.I)
+    return ability
+
+
 def _eng_abilities(raw: Any) -> List[Ability]:
     """abilities 表条目 [{name_en/name, text/text_zh}] → Ability 列表（英文，完整覆盖）。"""
     if not isinstance(raw, list):
@@ -224,6 +230,17 @@ def build_entity_card(
     lang = str(tool_result.get("lang") or "zh")
     zh_entries, faction_labels = split_ability_entries(
         (zh or {}).get("能力") or (zh or {}).get("abilities"))
+    community = tool_result.get("blacklibrary") if lang == "zh" else None
+    source_text = None
+    if community:
+        zh_entries = []
+        faction_labels = community["labels"]
+        source_text = BlackLibraryText(
+            sourceId=community["id"], capturedAt=community.get("fetched_at"),
+            abilities=[_community_ability(item) for item in community["entries"]],
+            keywords=community["keywords"], factionKeywords=community["faction_keywords"],
+            factionLabels=community["labels"],
+        )
     weapons = ds.get("weapons") or []
     ranged = [_weapon_row(w, hot_weapon, lang) for w in weapons if w.get("kind") == "ranged"]
     melee = [_weapon_row(w, hot_weapon, lang) for w in weapons if w.get("kind") == "melee"]
@@ -245,6 +262,15 @@ def build_entity_card(
     fkw = tool_result.get("faction_keywords") or []
     faction_keywords = "，".join(str(k) for k in fkw) or None
 
+    source = ds.get('points_source') or next(iter(tool_result.get('points_sources') or []), {})
+    tiers = source.get('tiers') or []
+    if source.get('status') == 'published_snapshot' and len({row['tier'] for row in tiers}) > 1:
+        composition = [to_richtext(f"{row['tier']} · {row['models']} — {row['cost']} {('分' if lang == 'zh' else 'pts')}")
+                       for row in tiers]
+    elif tool_result.get('zh_composition') and not ds.get('historical_points'):
+        composition = [to_richtext(line) for line in tool_result['zh_composition']]
+    else:
+        composition = _composition(ds, lang)
     return EntityCard(
         fieldSources=ds.get('field_sources'),
         nameZh=str(name_zh),
@@ -256,15 +282,13 @@ def build_entity_card(
         ranged=ranged,
         melee=melee,
         abilities=_abilities(zh_entries, tool_result.get("abilities")),
-        blacklibraryFactionLabels=tool_result.get("blacklibrary_faction_labels") or faction_labels or None,
+        blacklibrary=source_text,
+        blacklibraryFactionLabels=(faction_labels if community else
+                                   tool_result.get("blacklibrary_faction_labels") or faction_labels) or None,
         loadout=loadout,
         damaged=damaged,
         leads=leads,
-        composition=(
-            [to_richtext(line) for line in tool_result["zh_composition"]]
-            if tool_result.get("zh_composition") and not ds.get("historical_points")
-            else _composition(ds, lang)
-        ),
+        composition=composition,
         keywords=keywords,
         factionKeywords=faction_keywords,
         legend=legend,

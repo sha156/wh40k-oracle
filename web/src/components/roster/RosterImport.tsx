@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { latestRequest } from "@/lib/latest-request";
+import { apiError } from "@/lib/api-errors.mjs";
 import {
   importNotes, parseRoster, type BlackLibraryEntry, type BlackLibrarySource,
   type Formation, type ParsedRoster, type RosterPayload,
@@ -77,7 +78,7 @@ export function RosterImport({ onImport }: {
       const result = await parseRoster(text, request.signal);
       if (request.isCurrent()) setParsed(result);
     } catch (error) {
-      if (request.isCurrent()) setError(error instanceof Error ? error.message : "导入失败");
+      if (request.isCurrent()) setError(apiError(error));
     } finally {
       if (request.isCurrent()) setBusy(false);
     }

@@ -55,15 +55,29 @@ def _publication(conn, faction):
 
 
 def squad_rows(conn, faction, uid, name, checked_at):
+    """Price reviewed roster spellings without replacing their original card identities."""
+    from db_compile import custodes_prices
+    from db_compile.mirror11 import field_sources
+
     target = _SQUADS.get((faction, uid, name))
     if not target or not checked_at:
         return None
     head = _publication(conn, faction)
     if not head or head[2] != checked_at:
         return None
-    if conn.execute("SELECT 1 FROM units WHERE faction_id=? AND lower(name_en)=lower(?) AND id<>?",
-                    (faction, target, uid)).fetchone():
-        return None
+    expected = custodes_prices.STAGED_IDS.get(target)
+    matches = conn.execute(
+        "SELECT id FROM units WHERE id=? OR (faction_id=? AND lower(name_en)=lower(?))",
+        (expected, faction, target)).fetchall()
+    if matches or (expected and field_sources(conn, expected)):
+        if len(matches) != 1 or matches[0][0] != expected or not Lifecycle(conn).current(faction, "unit", expected):
+            return None
+        title = next(title for title, heading in custodes_prices.HEADINGS.items() if heading == target)
+        cursor = conn.execute("SELECT * FROM official_mfm_points WHERE faction_slug=? ORDER BY ordinal", (head[0],))
+        keys = [column[0] for column in cursor.description]
+        ledger = [dict(zip(keys, row)) for row in cursor]
+        if not custodes_prices.localized_rows(conn, ledger, title):
+            return None
     rows = conn.execute(
         "SELECT section,tier,models,cost FROM official_mfm_points WHERE faction_slug=? "
         "AND kind='unit' AND unit_name=? ORDER BY ordinal", (head[0], target)).fetchall()

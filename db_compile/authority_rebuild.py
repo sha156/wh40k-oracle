@@ -84,9 +84,10 @@ def _input_contract(cfg, current_snapshot: Path) -> tuple[set[Path], dict[str, A
     if history is None:
         from db_compile.mfm_history import DEFAULT_SNAPSHOT
         history = DEFAULT_SNAPSHOT.resolve()
+    snapshot_pattern = "**/*" if any(child.is_dir() for child in current_snapshot.glob("*")) else "*"
     trees = {}
     for path, pattern in ((cfg.csv_dir, "*.csv"), (cfg.dsl_payloads, "*.json"),
-                          (cfg.refined, "**/*.md"), (current_snapshot, "*"), (history, "*")):
+                          (cfg.refined, "**/*.md"), (history, "*"), (current_snapshot, snapshot_pattern)):
         path = path.resolve()
         members = _tree(path, pattern)
         trees[str(path)] = {"pattern": pattern, "members": members}

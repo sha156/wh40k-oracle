@@ -16,6 +16,13 @@ function keyword(value) {
   return record(value) && string(value.text) && ["slug", "base", "nameZh", "brief", "section", "ruleSlug", "group"].every((key) => optionalString(value[key]));
 }
 
+function abilities(value) {
+  return Array.isArray(value) && value.every((ability) => record(ability) && string(ability.name)
+    && optionalString(ability.tag) && optionalString(ability.text)
+    && (ability.rich === undefined || Array.isArray(ability.rich) && ability.rich.every((span) => record(span)
+      && (span.t === "text" && string(span.s) || span.t === "kw" && keyword(span.kw)))));
+}
+
 function entityCard(value) {
   if (!record(value)) return false;
   if (value.fieldSources !== undefined && (!Array.isArray(value.fieldSources)
@@ -33,10 +40,12 @@ function entityCard(value) {
       && (row.kw === undefined || Array.isArray(row.kw) && row.kw.every(keyword))
       && (row.hot === undefined || typeof row.hot === "boolean"))) return false;
   }
-  if (!Array.isArray(value.abilities) || !value.abilities.every((ability) => record(ability) && string(ability.name)
-    && optionalString(ability.tag) && optionalString(ability.text)
-    && (ability.rich === undefined || Array.isArray(ability.rich) && ability.rich.every((span) => record(span)
-      && (span.t === "text" && string(span.s) || span.t === "kw" && keyword(span.kw)))))) return false;
+  if (!abilities(value.abilities)) return false;
+  const source = value.blacklibrary;
+  if (source !== undefined && (!record(source) || !string(source.sourceId) || !optionalString(source.capturedAt)
+    || !abilities(source.abilities) || !strings(source.keywords) || !strings(source.factionKeywords)
+    || !strings(source.factionLabels))) return false;
+  if (value.blacklibraryFactionLabels !== undefined && !strings(value.blacklibraryFactionLabels)) return false;
   return Array.isArray(value.composition) && value.composition.every(rich)
     && (value.damaged === undefined || record(value.damaged) && string(value.damaged.w) && string(value.damaged.text));
 }

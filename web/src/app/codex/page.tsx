@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { latestRequest } from "@/lib/latest-request";
+import { apiError } from "@/lib/api-errors.mjs";
 
 import { Datasheet } from "@/components/chat/Datasheet";
 import { SiteHeader } from "@/components/chat/SiteHeader";
@@ -11,6 +12,7 @@ import { DetachmentBrowser } from "@/components/codex/DetachmentBrowser";
 import { KeywordIndex } from "@/components/codex/KeywordIndex";
 import { OfficialPoints } from "@/components/codex/OfficialPoints";
 import type { EntityCard } from "@/lib/answer";
+import { chineseTerm, hasChinese, unitLabel } from "@/lib/codex-zh";
 import {
   fetchFactions,
   fetchUnitCard,
@@ -21,8 +23,10 @@ import {
 } from "@/lib/codex";
 
 const BACKEND_HINT = "数据暂不可用，请稍后重试。";
-function apiError(e: unknown) {
-  return e instanceof Error ? e.message : BACKEND_HINT;
+
+function factionLabel(f: FactionRow, lang: CodexLang) {
+  if (lang === "en") return f.name;
+  return hasChinese(f.nameZh) ? f.nameZh : chineseTerm(f.name) ?? "阵营暂无译名";
 }
 
 /** 图鉴内部的二级页签：顶栏 NAV_ITEMS 再加第 5 项会挤爆 max-w-[1100px]，全部收在页内 */
@@ -145,7 +149,10 @@ export default function CodexPage() {
 
   const selectTab = (t: CodexTab) => {
     if (t === tab) return;
-    if (ruleTarget) window.location.assign("#");
+    if (ruleTarget) {
+      window.history.pushState(null, "", window.location.pathname + window.location.search);
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    }
     setTab(t);
     if (t === "keywords") setKeywordsMounted(true);
     if (t === "detachments") setDetachmentsMounted(true);
@@ -168,7 +175,7 @@ export default function CodexPage() {
     return units.filter(
       (u) =>
         u.nameEn.toLowerCase().includes(q) ||
-        (u.nameZh ?? "").toLowerCase().includes(q),
+        unitLabel(u).toLowerCase().includes(q),
     );
   }, [units, query]);
 
@@ -176,8 +183,8 @@ export default function CodexPage() {
   const context =
     TAB_CONTEXT[tab] ??
     (activeFaction
-      ? `图鉴 · ${lang === "zh" ? (activeFaction.nameZh ?? activeFaction.name) : activeFaction.name}`
-      : "图鉴 · CODEX");
+      ? `图鉴 · ${factionLabel(activeFaction, lang)}`
+      : "图鉴");
 
   return (
     <>
@@ -197,6 +204,7 @@ export default function CodexPage() {
               key={t.id}
               type="button"
               onClick={() => selectTab(t.id)}
+              aria-pressed={tab === t.id}
               className={`clip-slant-8 px-5 py-1.5 font-cond text-[13.5px] tracking-[2px] uppercase ${
                 tab === t.id
                   ? "bg-[linear-gradient(var(--color-tau-ban),#0e3b44)] text-bone"
@@ -211,20 +219,21 @@ export default function CodexPage() {
         <div className={tab === "units" ? "" : "hidden"}>
           {/* 阵营选择 + 语言切换：桌面全部换行显示（横滑条藏了滚动条，鼠标点不到后面的阵营）；
               手机保留横滑（触屏可扫） */}
-          <div className="mb-4 flex items-start gap-2">
-            <div className="flex min-w-0 flex-1 flex-wrap gap-2 max-tablet:flex-nowrap max-tablet:overflow-x-auto max-tablet:scrollbar-none max-tablet:pb-1">
+          <div className="mb-4 flex items-start gap-2 max-tablet:flex-wrap">
+            <div className="flex min-w-0 flex-1 flex-wrap gap-2 max-tablet:basis-full max-tablet:flex-nowrap max-tablet:overflow-x-auto max-tablet:scrollbar-none max-tablet:pb-1">
               {factions.map((f) => (
                 <button
                   key={f.id}
                   type="button"
                   onClick={() => selectFaction(f.id)}
+                  aria-pressed={f.id === factionId}
                   className={`clip-slant-8 flex-none whitespace-nowrap px-3.5 py-1.5 font-cond text-[13px] tracking-[1px] uppercase ${
                     f.id === factionId
                       ? "bg-[linear-gradient(var(--color-tau-ban),#0e3b44)] text-bone"
                       : "border border-[#2b423d] bg-[#101b1e] text-[#a9bcb6] hover:border-tau hover:text-bone"
                   }`}
                 >
-                  {lang === "zh" ? (f.nameZh ?? f.name) : f.name}
+                  {factionLabel(f, lang)}
                   <span className="ml-1.5 text-[11px] opacity-60">{f.count}</span>
                 </button>
               ))}
@@ -235,12 +244,13 @@ export default function CodexPage() {
               title="切换兵牌语言（中文本地化 / 英文原文）"
               className="clip-slant-8 flex-none border border-gold/50 bg-[#171509] px-3.5 py-1.5 font-cond text-[13px] tracking-[1.5px] text-gold uppercase hover:brightness-125"
             >
-              {lang === "zh" ? "中 → EN" : "EN → 中"}
+              {lang === "zh" ? "查看英文原文" : "返回中文"}
             </button>
             <button
               type="button"
               onClick={() => setShowLegacy((v) => !v)}
-              title="显示历史归档及未匹配到当前 MFM 的单位"
+              aria-pressed={showLegacy}
+              title="显示历史归档及未匹配到当前官方点数表的单位"
               className={`clip-slant-8 flex-none border px-3.5 py-1.5 font-cond text-[13px] tracking-[1.5px] uppercase hover:brightness-125 ${
                 showLegacy
                   ? "border-tau/60 bg-[#0d2a30] text-cyan-glow"
@@ -260,6 +270,7 @@ export default function CodexPage() {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="筛选单位（中/英名）"
+                  aria-label="筛选单位（中/英名）"
                   className="w-full border border-[#2b423d] bg-dark px-3 py-2 font-body text-[13px] text-bone outline-none placeholder:text-[#5c6f6a] focus:border-tau max-tablet:text-[16px]"
                 />
               </div>
@@ -274,31 +285,22 @@ export default function CodexPage() {
                       <button
                         type="button"
                         onClick={() => pickUnit(u.id)}
+                        aria-pressed={u.id === selectedUnit}
                         className={`flex w-full items-baseline gap-2 border-b border-[#1a2624] px-3 py-2 text-left hover:bg-[#14262a] ${
                           u.id === selectedUnit ? "bg-[#16303550]" : ""
                         }`}
                       >
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[13.5px] text-bone">
-                            {lang === "zh" ? (u.nameZh ?? u.nameEn) : u.nameEn}
+                            {lang === "en" ? u.nameEn : unitLabel(u)}
                           </span>
-                          {u.nameZh && lang === "zh" ? (
-                            <span className="block truncate font-cond text-[11px] tracking-[1px] text-[#6f827c] uppercase">
-                              {u.nameEn}
-                            </span>
-                          ) : null}
-                          {u.nameZh && lang === "en" ? (
-                            <span className="block truncate text-[11px] text-[#6f827c]">
-                              {u.nameZh}
-                            </span>
-                          ) : null}
                         </span>
                         {u.legacy ? (
                           <span
                             className="flex-none border border-[#4a4326] px-1 font-cond text-[10px] tracking-[1px] text-[#8a7f60] uppercase"
-                            title="传承条目：不在现行点数表，比赛不可用"
+                            title="历史归档或尚未匹配当前官方点数表，参赛资格须另行核实"
                           >
-                            传承
+                            历史或未匹配
                           </span>
                         ) : null}
                         {u.pts ? (
@@ -328,15 +330,15 @@ export default function CodexPage() {
                 <>
                   {card.lifecycle && (
                     <p className="mb-3 border border-gold/50 bg-panel px-4 py-3 text-sm text-gold">
-                      {lang === "en" ? "Historical datasheet" : "历史兵牌"} · {card.lifecycle.source}
+                      历史兵牌 · {card.lifecycle.status === "retired" ? "已退役" : "已被取代"} · {card.lifecycle.source}
                       {" "}({card.lifecycle.revision}) · {card.lifecycle.reason}
                     </p>
                   )}
-                  <Datasheet card={card} primaryEn={lang === "en"} />
+                  <Datasheet card={card} primaryEn={lang === "en"} showBadge={false} />
                 </>
               ) : (
                 <div className="border border-dashed border-panel-line bg-[#0d1517] px-4 py-16 text-center font-cond text-[14px] tracking-[1px] text-[#5c6f6a] uppercase">
-                  ← 选择左侧单位查看兵牌
+                  选择单位查看兵牌
                 </div>
               )}
             </section>

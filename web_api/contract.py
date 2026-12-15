@@ -152,6 +152,15 @@ class FieldSource(_CamelModel):
     detail: Optional[str] = None
 
 
+class BlackLibraryText(_CamelModel):
+    source_id: str = Field(alias="sourceId")
+    captured_at: Optional[str] = Field(default=None, alias="capturedAt", exclude_if=lambda value: value is None)
+    abilities: List[Ability]
+    keywords: List[str]
+    faction_keywords: List[str] = Field(alias="factionKeywords")
+    faction_labels: List[str] = Field(alias="factionLabels")
+
+
 class EntityCard(_CamelModel):
     field_sources: Optional[List[FieldSource]] = Field(default=None, alias='fieldSources', exclude_if=lambda v: v is None)
     name_zh: str = Field(alias="nameZh")
@@ -169,6 +178,7 @@ class EntityCard(_CamelModel):
     composition: List[RichText]
     keywords: str
     faction_keywords: Optional[str] = Field(default=None, alias="factionKeywords")
+    blacklibrary: Optional[BlackLibraryText] = Field(default=None, exclude_if=lambda value: value is None)
     blacklibrary_faction_labels: Optional[List[str]] = Field(default=None, alias="blacklibraryFactionLabels")
     legend: Optional[str] = None
     faction: str

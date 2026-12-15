@@ -18,7 +18,7 @@ from contextlib import closing
 from pathlib import Path
 
 from db_compile import mfm
-from db_compile.mfm_source import load_snapshot, verify_ledger, write_ledger
+from db_compile.mfm_source import RULE_PAGES, load_snapshot, page_path, verify_ledger, write_ledger
 
 
 def _name_key(name):
@@ -35,10 +35,12 @@ def fetch_snapshot(root):
     # corrupt the previous snapshot or its hash manifest.
     root = Path(tempfile.mkdtemp(prefix="fetch-", dir=str(root)))
     home = mfm._fetch(mfm.MFM_BASE + "/en")
-    slugs = mfm.list_faction_slugs(home)
+    slugs = mfm.list_page_slugs(home)
     if not slugs:
         raise mfm.MfmParseBroken("No official faction links")
     pages = {}
+    if RULE_PAGES.keys() & set(slugs):
+        (root / "rules_pages").mkdir()
     for slug in slugs:
         for attempt in range(3):
             try:
@@ -48,7 +50,7 @@ def fetch_snapshot(root):
                 if attempt == 2:
                     raise
                 time.sleep(attempt + 1)
-        (root / (slug + ".html")).write_bytes(raw)
+        page_path(root, slug).write_bytes(raw)
         pages[slug] = {"url": mfm.MFM_BASE + "/en/" + slug,
                        "sha256": hashlib.sha256(raw).hexdigest(), "bytes": len(raw)}
     (root / "manifest.json").write_text(json.dumps({

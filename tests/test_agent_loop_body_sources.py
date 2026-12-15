@@ -188,7 +188,7 @@ def test_failed_synthesis_preserves_lookup_limits(details, expected, corpus):
     for text in (result.answer, result.prior_evidence.text):
         assert name in text and all(term in text for term in expected)
         assert 'Unrelated Squad' not in text and '99' not in text
-    assert ('Additional passage.' in result.answer) is corpus
+    assert 'Additional passage.' not in result.answer
     assert all(cite.book == 'Example' for cite in reply.cites)
     assert lookup == {'found': False, 'datasheet': None, **details}
 

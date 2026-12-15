@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { SlotBadge } from "../ui/SlotBadge";
 import { Aquila } from "./Aquila";
 import styles from "./Chat.module.css";
 
@@ -21,15 +20,11 @@ interface SiteHeaderProps {
 export function SiteHeader({ context, active = "聊天", variant = "default", onNewChat }: SiteHeaderProps) {
   return (
     <header className="relative border-b-2 border-gw-red bg-[linear-gradient(#141b1e,var(--color-ink))] shadow-[0_0_0_1px_#000,0_6px_24px_rgba(0,0,0,.6)]">
-      {variant !== "chat" ? <SlotBadge id="E1" /> : null}
       <div className="mx-auto flex max-w-[1100px] items-center gap-4 px-5 pt-3.5 pb-2.5 max-tablet:flex-wrap max-tablet:gap-[10px] max-tablet:px-3 max-tablet:pt-2.5 max-tablet:pb-2">
         <Aquila className="flex-none drop-shadow-[0_1px_2px_#000] max-tablet:h-[26px] max-tablet:w-[56px]" />
         <div className="flex flex-col">
           <span className="font-cond text-[24px] leading-[1.15] font-bold tracking-[3px] text-bone uppercase max-tablet:text-[18px] max-tablet:tracking-[2px]">
-            40K <em className="text-redfont not-italic">规则专家</em>
-          </span>
-          <span className="font-cond text-[11.5px] tracking-[4px] text-[#7d8a86] uppercase max-tablet:text-[9.5px] max-tablet:tracking-[2.5px]">
-            Warhammer 40K Rules Copilot
+            战锤 40K <em className="text-redfont not-italic">规则专家</em>
           </span>
         </div>
         {variant === "chat" ? <button className={styles.newChat} type="button" onClick={onNewChat}>

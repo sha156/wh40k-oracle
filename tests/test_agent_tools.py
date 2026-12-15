@@ -393,8 +393,7 @@ class TestEntityResolverEmptyPathHonesty:
         assert "原样" in note                                  # 候选串可回填重查
         assert "退回给用户" in note                            # 反问只能是查证后的兜底
 
-    def test_note_does_not_change_loop_empty_verdicts(self, tmp_path):
-        """加 note 不得动判空口径：ambiguous 仍非空（评审 #25），彻底解析失败仍判空降级。"""
+    def test_ambiguity_and_miss_both_reach_planner(self, tmp_path):
         from agent.loop import _is_empty_result
 
         ambiguous = agent_tools.entity_resolver(
@@ -403,7 +402,7 @@ class TestEntityResolverEmptyPathHonesty:
         miss = agent_tools.entity_resolver("完全不存在XYZ", resolver=resolver)
 
         assert _is_empty_result("entity_resolver", ambiguous) is False
-        assert _is_empty_result("entity_resolver", miss) is True
+        assert _is_empty_result("entity_resolver", miss) is False
 
 
 FIRESTORM_INDEX_MD = """# WH40K Wiki Index
@@ -506,15 +505,7 @@ class TestFuzzySilentMismatchAtToolBoundary:
         assert "模糊匹配" in result["note"]
         assert "Firestorm Redoubt" in result["note"]
 
-    def test_get_datasheet_near_miss_labels_guess_but_still_degrades(self, tmp_path):
-        """get_datasheet 与 entity_resolver 在这条路径上**故意不同**：
-
-        返回体照样带上标死为猜测的近似名（web/军表侧直调看得到），但**仍判空降级经典链**——
-        结构库 ≠ 全部语料。2026-07-27 实测过让近似名抑制降级：基准 #4（XV107 燃雨战斗服）
-        与 #62（重武器小队）当场 ✅→❌，两者都是真实单位，答案本来靠经典链从 PDF 捞回来。
-        """
-        from agent.loop import _is_empty_result
-
+    def test_get_datasheet_near_miss_labels_guess_without_stats(self, tmp_path):
         db = _mk_same_name_db(tmp_path)
 
         result = agent_tools.get_datasheet("Helbrute Drake", db_path=db,
@@ -524,7 +515,7 @@ class TestFuzzySilentMismatchAtToolBoundary:
         assert result["reason"] == "near_miss_only"
         assert result["suggestions"]
         assert "猜测" in result["note"]
-        assert _is_empty_result("get_datasheet", result) is True
+        assert result['datasheet'] is None and 'points' not in result
 
     @pytest.mark.parametrize("with_verified_page", [False, True])
     @pytest.mark.parametrize("entry_point", ["loop", "benchmark"])
@@ -597,26 +588,25 @@ class TestFuzzySilentMismatchAtToolBoundary:
             assert meta["degraded"] and meta["fell_back_to_classic"]
 
         assert calls == [step["tool"] for step in steps] + ["rag_search"]
-        assert "UNIT ALPHA M 6 T 4" in answer
+        # The legacy benchmark independently resynthesizes from the PDF.
+        assert ("UNIT ALPHA M 6 T 4" in answer) is (entry_point == 'benchmark')
         assert name in answer and "结构库" in answer and "未解析" in answer
         assert "单位不存在" not in answer
         assert ("帝国的防御工事。" in answer) is with_verified_page
         assert [(source["book"], source["page"]) for source in sources] == (
-            ([("Firestorm Test Datasheet", 7)] if with_verified_page else []) + [("PDF fixture", 1)]
+            ([("Firestorm Test Datasheet", 7)] if with_verified_page else [])
+            + ([("PDF fixture", 1)] if entry_point == 'benchmark' else [])
         )
 
-    def test_calc_points_fuzzy_hit_declares_itself(self, tmp_path):
-        """算分侧同型泄漏：模糊命中照样给出一个确定的点数，不声明用户就看不出
-        这个数字属于**另一个名字**的单位。"""
+    def test_calc_points_fuzzy_hit_requires_confirmation(self, tmp_path):
         db = _mk_same_name_db(tmp_path)
 
         result = agent_tools.calc_points(["终结者小队x"], db_path=db,
                                           resolver=_resolver_for(db))
 
         unit = result["units"][0]
-        assert unit["points"] == 180                      # 纠错通道保留
-        assert unit["resolved_via"]["confidence"] == "fuzzy"
-        assert "模糊匹配" in unit["note"]
+        assert unit['points'] is None and unit['unresolved']
+        assert unit['suggestions'] == ['Terminator Squad']
 
     def test_calc_points_near_miss_labels_guess(self, tmp_path):
         db = _mk_same_name_db(tmp_path)
@@ -629,10 +619,7 @@ class TestFuzzySilentMismatchAtToolBoundary:
         assert unit["suggestions"]
         assert "猜测" in unit["note"]
 
-    def test_get_datasheet_plain_miss_still_degrades_to_classic(self, tmp_path):
-        """回归 7 题的防线：俗名/集合名一个近似名都没有时，仍须立即判空降级经典链。"""
-        from agent.loop import _is_empty_result
-
+    def test_get_datasheet_plain_miss_distinguishes_unverified_from_absent(self, tmp_path):
         db = _mk_same_name_db(tmp_path)
 
         result = agent_tools.get_datasheet("完全不着边际的名字ZZZQQQ", db_path=db,
@@ -640,7 +627,7 @@ class TestFuzzySilentMismatchAtToolBoundary:
 
         assert result["found"] is False
         assert "suggestions" not in result
-        assert _is_empty_result("get_datasheet", result) is True
+        assert result['datasheet'] is None and '未命中不等于' in result['note']
 
 
 class TestCalcPoints:
@@ -901,14 +888,11 @@ class TestSameNameCrossFactionDisambiguation:
         result = agent_tools.get_datasheet("地狱兽", db_path=db,
                                            resolver=_resolver_for(db))
 
-        # ② 反面：照常给出兵牌，不因歧义降级成 found=False
-        assert result["found"] is True
-        siblings = result["same_name_other_factions"]
-        assert {s["candidate"]: s["points"] for s in siblings} == self.EXPECTED
-        # ③ 反面：四个点数都由库给出，模型无需（也不许）凭记忆补
-        assert all(s["points"] is not None for s in siblings)
-        assert sum(s["is_the_one_answered_above"] for s in siblings) == 1
-        assert "必须消歧" in result["note"]
+        assert result['reason'] == 'ambiguous' and result['datasheet'] is None
+        assert set(result['candidates']) == set(self.EXPECTED)
+        for label, cost in self.EXPECTED.items():
+            sheet = agent_tools.get_datasheet(label, db_path=db, resolver=_resolver_for(db))
+            assert sheet['datasheet']['points_min'] == cost
 
     def test_calc_points_zh_name_keeps_value_and_adds_all_factions(self, tmp_path):
         db = _mk_same_name_db(tmp_path)
@@ -917,7 +901,7 @@ class TestSameNameCrossFactionDisambiguation:
                                           resolver=_resolver_for(db))
 
         unit = result["units"][0]
-        assert unit["points"] == 120           # 已查到的数值不许因为消歧而消失
+        assert unit['points'] is None and unit['ambiguous']
         assert {s["candidate"]: s["points"]
                 for s in unit["same_name_other_factions"]} == self.EXPECTED
         assert result["same_name_cross_faction"] == ["地狱兽"]
@@ -1193,6 +1177,6 @@ class TestToolRegistry:
             "search_wiki", "get_entity", "get_keyword_definition",
             "judge_fight_order", "simulate_combat", "validate_roster",
             "critique_roster", "calc_points", "get_datasheet", "archive_answer",
-            "rag_search", "entity_resolver", "list_faction_units", "get_weapon_profile",
+            "rag_search", "entity_resolver", "list_faction_units", "get_weapon_profile", "list_detachments",
         }
         assert set(agent_tools.TOOLS) == expected

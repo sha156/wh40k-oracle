@@ -200,10 +200,21 @@ def is_base_tier(tier: str) -> bool:
     return bool(re.match(r"YOUR 1ST\b", t))
 
 
-def list_faction_slugs(html: str) -> List[str]:
-    """MFM 首页 HTML → 阵营 slug 列表（/en/<slug> 链接）。"""
-    slugs = re.findall(r'href="/en/([a-z0-9-]+)"', html)
+def list_page_slugs(html: str) -> List[str]:
+    """Keep every navigation candidate, including links awaiting review."""
+    from db_compile.mfm_source import _Tree
+
+    slugs = []
+    for node in _Tree(html).root.walk():
+        if node.tag == "a":
+            match = re.fullmatch(r"/en/([a-z0-9-]+)/?(?:[?#].*)?", node.attrs.get("href") or "")
+            if match:
+                slugs.append(match.group(1))
     return list(dict.fromkeys(slugs))
+
+
+def list_faction_slugs(index_html: str) -> List[str]:
+    return [slug for slug in list_page_slugs(index_html) if slug in MFM_SLUG_TO_FACTION]
 
 
 def _fetch(url: str, timeout: int = 40) -> str:
@@ -300,8 +311,13 @@ def fetch_all(out_path: Path, sleep_s: float = 1.0,
         old = json.loads(out_path.read_text(encoding="utf-8"))
         if old.get("source_snapshot"):
             raise ValueError("Use mfm_sync.fetch_cache: legacy fetch cannot replace a complete official snapshot")
-    home = _fetch(MFM_BASE + "/en")
-    slugs = list_faction_slugs(home)
+    from db_compile.mfm_source import RULE_PAGES, MfmNeedsReview
+
+    candidates = list_page_slugs(_fetch(MFM_BASE + "/en"))
+    unknown = [s for s in candidates if s not in MFM_SLUG_TO_FACTION and s not in RULE_PAGES]
+    if unknown:
+        raise MfmNeedsReview(unknown, 0)
+    slugs = [s for s in candidates if s in MFM_SLUG_TO_FACTION]
     if not slugs:
         raise RuntimeError("MFM 首页未解析到阵营链接——页面结构可能已变，需更新解析器")
     data: Dict[str, List[MfmRow]] = {}
