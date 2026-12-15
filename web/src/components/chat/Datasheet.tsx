@@ -119,6 +119,43 @@ interface DatasheetProps {
   primaryEn?: boolean;
 }
 
+const fieldNames: Record<string, string> = {
+  points: "点数", name_zh: "中文名", profile: "属性", weapons: "武器", abilities: "技能",
+  keywords: "关键词", loadout: "装备", role: "战场角色", transport: "运输", support: "支援",
+  leaders: "可加入的领袖", leader: "领袖", leader_correction: "领袖勘误", description: "说明",
+  composition: "单位构成", options: "选项", wargear: "可选装备", restrictions: "限制",
+};
+
+function FieldSources({ sources, original }: { sources: NonNullable<EntityCard["fieldSources"]>; original: boolean }) {
+  const groups = new Map<string, typeof sources>();
+  for (const source of sources) {
+    const key = JSON.stringify([source.url, source.label]);
+    const group = groups.get(key) ?? [];
+    group.push(source);
+    groups.set(key, group);
+  }
+  const fieldLabel = (field: string) => original ? field : fieldNames[field] ?? field;
+  return (
+    <div className="border-b border-ink/25 px-4 py-2 text-[13px] leading-relaxed">
+      {Array.from(groups, ([key, fields]) => {
+        const { label, url } = fields[0];
+        const title = original ? label : label.split(" / ")[0];
+        return (
+          <div key={key}>
+            {/^https?:\/\//i.test(url) ? (
+              <a href={url} className="font-bold text-gw-red underline" target="_blank" rel="noreferrer">{title}</a>
+            ) : <b>{title}</b>}
+            {" · "}{fields.map(({ field }) => fieldLabel(field)).join("、")}
+            {fields.map(({ field, detail }) => detail && (
+              <Original key={field} label={`查看${fieldLabel(field)}原文`}>{detail}</Original>
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /** E6 官方版式兵牌（Wahapedia datasheet 复刻：属性/武器/能力/装备/关键词全档） */
 export function Datasheet({ card, primaryEn = false, showBadge = true }: DatasheetProps) {
   const factionName = card.faction.replace(/^阵营\s*[:：]\s*/, "");
@@ -160,6 +197,7 @@ export function Datasheet({ card, primaryEn = false, showBadge = true }: Datashe
         </div>
       </div>
 
+      {!!card.fieldSources?.length && <FieldSources sources={card.fieldSources} original={primaryEn} />}
       {/* 主体：左 = 武器 + 能力；右 = 装备/构成/关键词侧栏 */}
       <div className="grid grid-cols-[1fr_300px] @max-4xl:grid-cols-1">
         <div className="min-w-0 border-r-2 border-tau-ban px-3.5 pt-3 pb-3.5 @max-4xl:border-r-0 @max-4xl:border-b-2 max-tablet:px-2.5 max-tablet:pt-2.5 max-tablet:pb-3">
@@ -241,15 +279,15 @@ export function Datasheet({ card, primaryEn = false, showBadge = true }: Datashe
         </div>
       ) : null}
       <div className="bg-[#10191c] px-3.5 py-1 text-[12px] text-[#a9bcb6] [overflow-wrap:anywhere]">
-        {standardSource ? <span>来源：结构库 · {primaryEn ? factionName : faction}</span> : (
+        {!card.fieldSources?.length && (standardSource ? <span>来源：结构库 · {primaryEn ? factionName : faction}</span> : (
           <div className="text-gold">来源与核验范围：{notice || card.src}</div>
-        )}
+        ))}
         <Original label="查看原名、关键词与来源原文">
           <p>{[card.nameEn, card.role, card.faction].filter(Boolean).join(" · ")}</p>
           <p>{card.keywords}</p>
           <p>{card.factionKeywords}</p>
           <p>{card.blacklibraryFactionLabels?.join("、")}</p>
-          {standardSource || notice ? <p>{card.src}</p> : null}
+          {standardSource || notice || card.fieldSources?.length ? <p>{card.src}</p> : null}
           {card.wiki ? <p>{card.wiki}</p> : null}
         </Original>
       </div>

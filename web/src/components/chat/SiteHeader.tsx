@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { SlotBadge } from "../ui/SlotBadge";
 import { Aquila } from "./Aquila";
 import styles from "./Chat.module.css";
 
@@ -19,19 +18,14 @@ interface SiteHeaderProps {
 
 /** E1 顶栏：品牌 + 语境铭牌 + 页签导航 */
 export function SiteHeader({ context, active = "聊天", variant = "default", onNewChat }: SiteHeaderProps) {
-  const codex = active === "图鉴";
   return (
     <header className="relative border-b-2 border-gw-red bg-[linear-gradient(#141b1e,var(--color-ink))] shadow-[0_0_0_1px_#000,0_6px_24px_rgba(0,0,0,.6)]">
-      {variant !== "chat" && !codex ? <SlotBadge id="E1" /> : null}
       <div className="mx-auto flex max-w-[1100px] items-center gap-4 px-5 pt-3.5 pb-2.5 max-tablet:flex-wrap max-tablet:gap-[10px] max-tablet:px-3 max-tablet:pt-2.5 max-tablet:pb-2">
         <Aquila className="flex-none drop-shadow-[0_1px_2px_#000] max-tablet:h-[26px] max-tablet:w-[56px]" />
         <div className="flex flex-col">
           <span className="font-cond text-[24px] leading-[1.15] font-bold tracking-[3px] text-bone uppercase max-tablet:text-[18px] max-tablet:tracking-[2px]">
-            {codex ? "战锤 40K" : "40K"} <em className="text-redfont not-italic">规则专家</em>
+            战锤 40K <em className="text-redfont not-italic">规则专家</em>
           </span>
-          {!codex ? <span className="font-cond text-[11.5px] tracking-[4px] text-[#7d8a86] uppercase max-tablet:text-[9.5px] max-tablet:tracking-[2.5px]">
-            Warhammer 40K Rules Copilot
-          </span> : null}
         </div>
         {variant === "chat" ? <button className={styles.newChat} type="button" onClick={onNewChat}>
           <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M12 5v14m-7-7h14" strokeLinecap="round" /></svg>

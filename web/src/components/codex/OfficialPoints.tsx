@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { chineseTerm, hasChinese } from "@/lib/codex-zh";
+import { chineseTerm } from "@/lib/codex-zh";
+import { apiError, request } from "@/lib/api-errors.mjs";
 import { LocalText } from "./Original";
 
 interface PriceRow {
@@ -32,10 +33,10 @@ export function OfficialPoints() {
   useEffect(() => {
     const ctrl = new AbortController();
     const timer = setTimeout(() => {
-      fetch(`${API}/codex/points?query=${encodeURIComponent(query)}&offset=${offset}`, { signal: ctrl.signal })
-        .then(async r => { if (!r.ok) throw new Error(`点数查询失败 (${r.status})`); return await r.json() as Prices; })
+      request(`${API}/codex/points?query=${encodeURIComponent(query)}&offset=${offset}`, { signal: ctrl.signal })
+        .then(async r => await r.json() as Prices)
         .then(result => { if (!ctrl.signal.aborted) { setSnapshot({ query, offset, data: result }); setError(""); } })
-        .catch(e => { if (!ctrl.signal.aborted && e.name !== "AbortError") setError(hasChinese(e.message) ? e.message : "点数查询失败，请稍后重试。"); });
+        .catch(e => { if (!ctrl.signal.aborted && e.name !== "AbortError") setError(apiError(e)); });
     }, 200);
     return () => { clearTimeout(timer); ctrl.abort(); };
   }, [query, offset]);

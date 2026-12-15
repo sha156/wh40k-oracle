@@ -11,6 +11,7 @@
  * 容器 324 个但战略 1681 条，故详情把子条目**内联**返回：前端一次请求拿全，不打 N 次。
  */
 import type { Inline } from "./answer";
+import { responseMessage } from "./api-errors.mjs";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE?.replace(/\/$/, "") ?? "http://localhost:8000";
@@ -94,8 +95,8 @@ export interface DetachmentListResponse {
 export class WikiApiError extends Error {
   readonly status: number;
 
-  constructor(status: number) {
-    super(`后端返回 ${status}`);
+  constructor(status: number, retryAfter?: string | null) {
+    super(responseMessage(status, retryAfter));
     this.name = "WikiApiError";
     this.status = status;
   }
@@ -103,7 +104,7 @@ export class WikiApiError extends Error {
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const resp = await fetch(`${API_BASE}${path}`, { signal });
-  if (!resp.ok) throw new WikiApiError(resp.status);
+  if (!resp.ok) throw new WikiApiError(resp.status, resp.headers.get("Retry-After"));
   return (await resp.json()) as T;
 }
 

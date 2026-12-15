@@ -12,6 +12,7 @@ import {
 } from "@/lib/keywords";
 import { coreRuleAnchor } from "@/lib/wiki";
 import { hasChinese } from "@/lib/codex-zh";
+import { apiError } from "@/lib/api-errors.mjs";
 import { LocalText, Original } from "./Original";
 
 function ruleHref({ ruleSlug, ruleSection }: KeywordSummary): string | null {
@@ -201,7 +202,7 @@ export function KeywordIndex({ onError }: KeywordIndexProps) {
         const err = e as Error;
         if (err.name === "AbortError") return;
         // 就地报错而不是渲染成「共 0 个词条」——空列表看着像「本来就没词条」
-        setFailed(hasChinese(err.message) ? err.message : "连接失败");
+        setFailed(apiError(err));
         setItems([]);
       });
     return () => ctrl.abort();

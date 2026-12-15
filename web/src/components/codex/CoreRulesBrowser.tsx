@@ -8,10 +8,10 @@ import {
   coreRuleAnchor,
   fetchRuleChapter,
   fetchRuleChapters,
-  WikiApiError,
   type CoreRuleChapter,
   type CoreRuleChapterSummary,
 } from "@/lib/wiki";
+import { apiHint } from "@/lib/api-errors.mjs";
 
 /**
  * 图鉴 · 核心规则页签：24 章目录 → 章节全文（官方简体中文正文 + 每节英文原文折叠）。
@@ -20,18 +20,6 @@ import {
  * 导语（intro）必须画出来：里面是「中文由官方 PDF 文本层直提，判定规则以英文原文为准」
  * 这条披露——不画它，这一页看着就是一份官方中文规则定稿，而它其实是直提文本。
  */
-
-/** 503 = wiki/ 卷没挂（部署问题），404 = 查无此章（数据问题）——两种话不一样，混在一起就没人修 */
-function apiHint(e: unknown, what: string): string {
-  const status = e instanceof WikiApiError ? e.status : 0;
-  if (status === 503) {
-    return `${what}暂不可用（503），请检查核心规则资料是否已加载。`;
-  }
-  if (status === 404) {
-    return `${what}没取到（404）：后端查无此章节。`;
-  }
-  return `${what}加载失败，请稍后重试。`;
-}
 
 /**
  * 锚点：有官方节号就用节号（"rule-24-core-abilities-24.03"），没有才退回序号。
@@ -192,7 +180,7 @@ export function CoreRulesBrowser({
             )}
             {chapters !== null && chapters.length === 0 && !listError ? (
               <li className="px-3 py-4 font-mono text-[12px] text-sage">
-                后端没有返回任何章节
+                暂无可用章节
               </li>
             ) : null}
           </ul>

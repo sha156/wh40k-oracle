@@ -1,5 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { apiError, responseMessage } from "../src/lib/api-errors.mjs";
+
+test("shared errors provide Chinese actions and respect the server retry interval", () => {
+  assert.match(responseMessage(404), /未找到/);
+  assert.match(responseMessage(422), /检查输入/);
+  assert.match(responseMessage(429, "17"), /17 秒/);
+  assert.match(responseMessage(503), /繁忙/);
+  assert.match(apiError(new TypeError("Failed to fetch")), /检查网络/);
+  assert.equal(apiError(new Error("回答传输中断")), "回答传输中断");
+});
 import { chineseTerm, keywordLabels, localComposition, localKeyword, localLoadout, sourceNotice, statLabels, unitLabel } from "../src/lib/codex-zh.ts";
 
 test("Codex maps exact faction, role and keyword labels, including the unit's own name", () => {

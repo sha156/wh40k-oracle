@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { latestRequest } from "@/lib/latest-request";
+import { apiError } from "@/lib/api-errors.mjs";
 
 import { Datasheet } from "@/components/chat/Datasheet";
 import { SiteHeader } from "@/components/chat/SiteHeader";
@@ -22,9 +23,6 @@ import {
 } from "@/lib/codex";
 
 const BACKEND_HINT = "数据暂不可用，请稍后重试。";
-function apiError(e: unknown) {
-  return e instanceof Error && hasChinese(e.message) ? e.message : BACKEND_HINT;
-}
 
 function factionLabel(f: FactionRow, lang: CodexLang) {
   if (lang === "en") return f.name;
@@ -151,7 +149,10 @@ export default function CodexPage() {
 
   const selectTab = (t: CodexTab) => {
     if (t === tab) return;
-    if (ruleTarget) window.location.assign("#");
+    if (ruleTarget) {
+      window.history.pushState(null, "", window.location.pathname + window.location.search);
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    }
     setTab(t);
     if (t === "keywords") setKeywordsMounted(true);
     if (t === "detachments") setDetachmentsMounted(true);

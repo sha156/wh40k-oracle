@@ -14,10 +14,7 @@ import {
 } from "@/lib/codex";
 import { parseModelCount, postSimulate, visibleSimulation, type SavedSimulation, type SimOptions } from "@/lib/sim";
 
-const BACKEND_HINT = "数据暂不可用，请稍后重试。";
-function apiError(e: unknown) {
-  return e instanceof Error ? e.message : BACKEND_HINT;
-}
+import { apiError } from "@/lib/api-errors.mjs";
 
 /** 一侧（攻/守）的阵营+单位选择状态 */
 function useSideUnits(onError: (msg: string) => void) {
@@ -226,7 +223,7 @@ export default function SimulatorPage() {
 
   return (
     <>
-      <SiteHeader context="模拟器 · SIMULATOR" active="模拟器" />
+      <SiteHeader context="模拟器" active="模拟器" />
       <main className="mx-auto max-w-[1100px] px-5 pt-[22px] pb-20 max-tablet:px-2.5 max-tablet:pt-4">
         {error ? (
           <p role="alert" className="mb-4 border border-redfont/40 bg-[#1a0d0d] px-4 py-3 font-mono text-[12.5px] break-all text-[#d99]">

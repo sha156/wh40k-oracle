@@ -147,14 +147,6 @@ def _run_answer(req: ChatRequest) -> Answer:
             req.question,
             "本站未启用规则检索，暂时无法回答规则问题。"
             "你仍可使用图鉴、模拟器和军表实验室。")
-    from web_api.detachment_lookup import detachment_answer
-
-    if result := detachment_answer(req.question, DB_PATH):
-        answer, body = result
-        with _SESSIONS.session(req.session_id) as session:
-            session.append_turn("user", req.question)
-            session.append_turn("assistant", body)
-        return answer
     procedure_mode = os.getenv("WEB_API_PROCEDURAL_PROTOTYPE")
     if procedure_mode == "1":
         from web_api.procedural_rulings import procedure_scope

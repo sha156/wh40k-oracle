@@ -15,6 +15,7 @@ import {
   type EnhancementBrief,
   type StratagemBrief,
 } from "@/lib/wiki";
+import { apiHint } from "@/lib/api-errors.mjs";
 
 /** 0 CP 是真值（确有 0 CP 战略），null 才是未知——`cp || "未知"` 会把 0 说成未知 */
 function cpLabel(cp: number | null): string {
@@ -87,18 +88,6 @@ function toggled(set: ReadonlySet<string>, id: string): Set<string> {
   const next = new Set(set);
   if (!next.delete(id)) next.add(id);
   return next;
-}
-
-/** 503 = wiki/ 卷没挂（部署问题），404 = 查无此页（数据问题）——两种话不一样，混在一起就没人修 */
-function apiHint(e: unknown, what: string): string {
-  const status = e instanceof WikiApiError ? e.status : 0;
-  if (status === 503) {
-    return `${what}暂不可用（503），请检查分队资料是否已加载。`;
-  }
-  if (status === 404) {
-    return `${what}没取到（404）：后端查无此阵营/分队。`;
-  }
-  return `${what}加载失败，请稍后重试。`;
 }
 
 interface StratagemRowProps {

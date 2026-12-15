@@ -4,6 +4,8 @@
  * （model_dump(by_alias=True) 出 camelCase，前端零解析）。
  */
 
+import { request } from "./api-errors.mjs";
+
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE?.replace(/\/$/, "") ?? "http://localhost:8000";
 
@@ -165,12 +167,11 @@ export async function postSimulate(
   options: SimOptions,
   signal?: AbortSignal,
 ): Promise<SimResponse> {
-  const resp = await fetch(`${API_BASE}/simulate`, {
+  const resp = await request(`${API_BASE}/simulate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ attackerId, defenderId, options }),
     signal,
   });
-  if (!resp.ok) throw new Error(`后端返回 ${resp.status}`);
   return (await resp.json()) as SimResponse;
 }
