@@ -190,8 +190,13 @@ class EntityResolver:
                 self._zh_to_id[p["zh"]] = cid
 
         if db_path is not None and Path(db_path).exists():
+            from db_compile.mfm import MFM_CARD_HEADINGS
+
             for cid, name, faction in _load_datasheet_rows(db_path):
                 _index_en(name, cid, faction)
+                heading = MFM_CARD_HEADINGS.get((faction, cid, name.casefold()))
+                if heading:
+                    _index_en(heading, cid, faction)
             with sqlite3.connect(str(db_path)) as conn:
                 if conn.execute("SELECT 1 FROM sqlite_master WHERE name='factions'").fetchone():
                     for fid, full_name in conn.execute("SELECT id,name FROM factions"):

@@ -1,3 +1,4 @@
+import json
 import sqlite3
 from contextlib import closing
 
@@ -13,6 +14,102 @@ def test_exact_caladius_publisher_heading_resolves_without_broad_normalization()
     db = {('AC', rows[0][1].lower()): rows}
     assert mfm._resolve_db_hits(db, {}, 'AC', 'caladius annihilator grav‑tank') == rows
     assert not mfm._resolve_db_hits(db, {}, 'AC', 'caladius grav‑tank')
+    assert not mfm._resolve_db_hits({('ORK', rows[0][1].lower()): rows}, {}, 'ORK',
+                                    'caladius annihilator grav‑tank')
+
+
+def test_caladius_exact_agent_identity(tmp_path):
+    from db_compile.entity_resolver import EntityResolver
+    from web_api.official_points import _canonical_identity_matches
+
+    db = tmp_path / 'cards.sqlite'
+    uid = '000004261'
+    name = 'Caladius Annihilator Grav-Tank'
+    heading = 'Caladius Annihilator Grav‑Tank'
+    with closing(sqlite3.connect(db)) as c, c:
+        for ddl in ALL_DDL:
+            c.execute(ddl)
+        for cid, title in [(uid, name), ('000001460', 'Caladius Grav-tank')]:
+            c.execute("INSERT INTO datasheets(id,name,faction_id) VALUES(?,?,'AC')", (cid, title))
+            c.execute("INSERT INTO units(id,name_en,faction_id) VALUES(?,?,'AC')", (cid, title))
+    resolver = EntityResolver(db_path=db)
+    for query in (name, heading):
+        resolved = resolver.resolve(query)
+        assert (resolved.canonical_id, resolved.confidence) == (uid, 'exact')
+    price = dict(faction_slug='adeptus-custodes', name_en=heading)
+    assert _canonical_identity_matches(db, uid, price)
+    assert not _canonical_identity_matches(db, '000001460', price)
+
+
+@pytest.mark.parametrize('drift', ['rival', 'tier', 'equipment', 'metadata'])
+def test_staged_price_drift_rolls_back(tmp_path, drift):
+    from db_compile import mfm
+
+    db = tmp_path / 'prices.sqlite'
+    title = 'Caladius Annihilator Grav‑Tank'
+    factions = {'adeptus-custodes': [(title, 'YOUR UNIT COSTS', '1 model', 250)],
+                'orks': [('Gunwagon', 'YOUR 1ST UNIT COSTS', '1 model', 140),
+                         ('Gunwagon', 'YOUR 2ND UNIT COSTS', '1 model', 160)]}
+    ids = {('AC', title.lower()): '000004261', ('ORK', 'gunwagon'): '000004241'}
+    with closing(sqlite3.connect(db)) as c:
+        c.execute('CREATE TABLE units(id PRIMARY KEY, faction_id, name_en, points_json)')
+        c.execute("INSERT INTO units VALUES('000004261','AC','Caladius Annihilator Grav-Tank',NULL)")
+        c.execute("INSERT INTO units VALUES('000004241','ORK','Gunwagon',NULL)")
+        if drift == 'rival':
+            c.execute("INSERT INTO units VALUES('rival','AC',?,NULL)", (title,))
+        else:
+            mfm.apply_points(db, factions, fetched_at='capture', connection=c)
+            points = json.loads(c.execute("SELECT points_json FROM units WHERE id='000004241'").fetchone()[0])
+            if drift == 'tier':
+                points['mfm']['tiers'][1]['cost'] = 999
+            elif drift == 'equipment':
+                points['mfm']['tiers'].append(dict(tier='equipment', models='extra', cost=999))
+            else:
+                points['mfm']['fetched_at'] = 'changed'
+            c.execute("UPDATE units SET points_json=? WHERE id='000004241'", (json.dumps(points),))
+        c.commit()
+        before = db.read_bytes()
+        with pytest.raises(ValueError, match='price'), c:
+            c.execute('BEGIN IMMEDIATE')
+            c.execute('CREATE TABLE rollback_marker(id)')
+            mirror11._project_prices(c, factions, ids, 'capture', replay=drift != 'rival')
+        assert db.read_bytes() == before
+
+
+def test_enhancement_sources_and_exact_agent_lookup(tmp_path):
+    from agent.tools import get_entity
+    from db_compile.entity_resolver import EntityResolver
+    from web_api import wiki_browse
+    from wiki_engine.entity_pages import render_enhancement
+
+    fields = [dict(field=key, label=label, url='https://example.org/' + key,
+                   sha256='a' * 64, captured_at='2026-12-14')
+              for key, label in [('description', mirror11.MIRROR), ('points', mirror11.MFM)]]
+    index = []
+    uid = 'mirror11-Enhancements-7-proper-killy'
+    for cid, det, name, zh in [(uid, 'Brute Bosses', 'Proper Killy', '正经杀手'),
+                               ('000008868003', 'Da Big Hunt', 'Proper Killy', '真能杀'),
+                               ('mirror11-Enhancements-2-boss-boomer', 'Blitz Brigade', 'Boss Boomer', '测试')]:
+        row = dict(id=cid, name=name, name_zh=zh, detachment_name=det, cost=15,
+                   description='WARBOSS model only. Re-roll hit rolls of 1.')
+        page, _ = render_enhancement(row, '兽人', {}, fields=fields if cid.startswith('mirror11-') else ())
+        path = tmp_path / (cid + '.md')
+        path.write_text(page.to_markdown(), encoding='utf8')
+        index.append(f'| enhancement | [{zh}]({path.name}) | rule | - |')
+    (tmp_path / 'index.md').write_text('\n'.join(index), encoding='utf8')
+    resolver = EntityResolver()
+    for query in (uid, 'Brute Bosses / Proper Killy', 'Boss Boomer'):
+        result = get_entity(query, tmp_path, resolver)
+        assert result['found'] and mirror11.MIRROR in result['source_note']
+        expected = 'mirror11-Enhancements-2-boss-boomer' if query == 'Boss Boomer' else uid
+        assert result['page'].fm.id == expected
+    assert get_entity('Da Big Hunt / Proper Killy', tmp_path, resolver)['page'].fm.id == '000008868003'
+    assert not get_entity('Proper Killy', tmp_path, resolver)['found']
+    doc = wiki_browse._parse_doc(tmp_path / (uid + '.md'))
+    brief = wiki_browse._enhancement(doc, uid).model_dump(by_alias=True)
+    assert {s['field']: s['label'] for s in brief['fieldSources']} == {
+        'description': mirror11.MIRROR, 'points': mirror11.MFM}
+    assert all(s['capturedAt'] and s['sha256'] and s['url'] for s in brief['fieldSources'])
 
 
 def test_supplement_pins_all_unmodeled_entries():

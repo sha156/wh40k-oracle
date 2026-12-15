@@ -184,10 +184,16 @@ function EnhancementRow({ e, open, onToggle }: EnhancementRowProps) {
           }`}
         >
           {costLabel(e.cost)}
+          {e.fieldSources?.filter((s) => s.field === "points").map((s) => (
+            <span key={s.field} className="block text-xs">{s.label}</span>
+          ))}
         </span>
       </button>
       {open ? (
         <div className="border-t border-panel-line bg-[#0a1214] px-3 py-2">
+          {e.fieldSources?.filter((s) => s.field === "description").map((s) => (
+            <p key={s.field} className="mb-2 text-xs text-amber-200">效果与携带限制 · {s.label}</p>
+          ))}
           <SectionList sections={e.sections} compact emptyHint="未收录分段正文" />
         </div>
       ) : null}

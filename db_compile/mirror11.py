@@ -190,6 +190,29 @@ def restore(cfg):
     return apply(cfg.db, root, cfg.dsl_payloads / 'mirror11.json')
 
 
+def _project_prices(conn, factions, ids, date, *, replay):
+    # Match against the full DB, then compute clean schedules independently of
+    # any existing points JSON. An existing tier or source must never leak in.
+    selected, unmatched, missing = mfm._canonical_rows(conn, factions)
+    actual = {(fid, title): uid for fid, title, uid, *_ in selected}
+    if unmatched or missing or actual != ids or len(selected) != len(ids):
+        raise ValueError('Unit price identity drift')
+    with closing(sqlite3.connect(':memory:')) as projection:
+        projection.execute('CREATE TABLE units(id PRIMARY KEY, faction_id, name_en, points_json)')
+        projection.executemany('INSERT INTO units VALUES(?,?,?,NULL)',
+                               [(uid, fid, name) for fid, _, uid, name, *_ in selected])
+        mfm.apply_points(None, factions, fetched_at=date, connection=projection)
+        expected = dict(projection.execute('SELECT id,points_json FROM units'))
+    if set(expected) != set(ids.values()) or not all(expected.values()):
+        raise ValueError('Missing unit price projection')
+    for _, _, uid, _, raw, *_ in selected:
+        if raw != (expected[uid] if replay else None):
+            raise ValueError('Unit price projection drift: ' + uid)
+    if not replay:
+        conn.executemany('UPDATE units SET points_json=? WHERE id=?',
+                         [(price, uid) for uid, price in expected.items()])
+
+
 def apply(db, root, payload=Path('dsl_payloads/mirror11.json')):
     units, entries, packet = load_packets(root)
     with closing(sqlite3.connect(db.resolve().as_uri() + '?mode=rw', uri=True)) as conn, conn:
@@ -206,11 +229,14 @@ def apply(db, root, payload=Path('dsl_payloads/mirror11.json')):
                                            detail=detail))
 
         factions = {'orks': [], 'adeptus-custodes': []}
+        ids = {}
         dates = set()
         for unit in units:
             card = unit['card']
             slug = 'orks' if card['faction_id'] == 'ORK' else 'adeptus-custodes'
-            name = card['name'].upper().replace('GRAV-TANK', 'GRAV‑TANK')
+            identity = (card['faction_id'], card['id'], card['name'].casefold())
+            name = mfm.MFM_CARD_HEADINGS.get(identity, card['name']).upper()
+            ids[card['faction_id'], name.lower()] = card['id']
             ledger = conn.execute("SELECT tier,models,cost,fetched_at FROM official_mfm_points "
                                   "WHERE kind='unit' AND faction_slug=? AND unit_name=? ORDER BY ordinal",
                                   (slug, name)).fetchall()
@@ -246,9 +272,9 @@ def apply(db, root, payload=Path('dsl_payloads/mirror11.json')):
         cite(correction['id'], 'Auric Champions / Superior Creation', ERRATA,
              dict(packet['sources']['en-updates'], url=correction['en']), correction['official'])
         date, = dates
-        report = mfm.apply_points(db, factions, fetched_at=date, connection=conn)
-        if report['units_matched'] != 13 or (replay and report['units_updated']):
-            raise ValueError('Unit price projection drift')
+        if len(ids) != 13:
+            raise ValueError('Expected 13 distinct unit price identities')
+        _project_prices(conn, factions, ids, date, replay=replay)
         costs = mfm_sync.verified_enhancement_costs(conn)
         for uid, cost in conn.execute("SELECT id,cost FROM enhancements WHERE id LIKE 'mirror11-%'"):
             if costs.get(uid) != cost:

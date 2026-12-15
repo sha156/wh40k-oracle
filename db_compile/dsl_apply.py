@@ -173,8 +173,7 @@ def apply_dsl(db_path, payload_dir) -> Dict:
                 if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='card_field_sources'").fetchone():
                     continue
                 verify_staged_entries(conn, data)
-                report['already'] += len(data['entries'])
-                report['by_status']['not_modeled'] += len(data['entries'])
+                report['staged_verified'] = report.get('staged_verified', 0) + len(data['entries'])
                 continue
             for raw in data.get("entries", []):
                 raw = dict(raw)

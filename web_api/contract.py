@@ -518,6 +518,7 @@ class EnhancementBrief(_CamelModel):
     name_en: str = Field(alias="nameEn")
     name_zh: Optional[str] = Field(default=None, alias="nameZh")
     cost: Optional[int] = None
+    field_sources: Optional[List[FieldSource]] = Field(default=None, alias='fieldSources', exclude_if=lambda v: v is None)
     sections: List[WikiSection] = []
 
 

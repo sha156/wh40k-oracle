@@ -27,7 +27,7 @@ from wiki_engine.models import WikiIndexEntry, WikiPage, WikiPageFrontmatter, sl
 from wiki_engine.lifecycle import current_page
 from wiki_engine.operations.query_op import (
     entry_path, find_entity, find_entity_by_id, find_title_substring_entries,
-    load_entry_page, load_index, read_page_header, search_entities,
+    load_entry_page, load_index, matching_enhancements, read_page_header, search_entities,
 )
 
 _log = logging.getLogger(__name__)
@@ -599,6 +599,15 @@ def get_entity(
     resolved = resolved or entity_resolver(name_or_id, resolver=resolver)
     confidence = resolved["confidence"]
     canonical_id = resolved["canonical_id"] if confidence == "exact" else None
+    if not canonical_id and confidence != 'ambiguous':
+        enhancements = [p for p in matching_enhancements(name_or_id, index, wiki_root) if accept(p)]
+        if len(enhancements) > 1:
+            return {'found': False, 'page': None, 'ambiguous': True,
+                    'candidates': [f'{p.fm.detachment} / {p.fm.name_en}' for p in enhancements],
+                    'note': '同名增强，请用分队名 / 增强名或准确 ID 查询。'}
+        if enhancements:
+            page = enhancements[0]
+            return _entity_page_result(page, {'canonical_id': page.fm.id, 'confidence': 'exact'}, path)
     direct_page = None
     if confidence != "ambiguous":
         direct_page = find_entity(name_or_id, index, wiki_root, exact=True, accept=accept)
