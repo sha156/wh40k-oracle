@@ -29,7 +29,7 @@ The first combined review found two gaps. The model could receive an empty exact
 | December ledger | 3,699 point rows, 335 detachment entries and 1,010 current unit schedules |
 | Bilingual card scan | 881 cards with Chinese ability text, 129 with English originals, matching stats and prices |
 | Chinese text capture | 877 accepted source records, 21 exclusions and 1,913 staged ability entries |
-| Defensive-save scope regression | 66 focused tests and 62 reviewer cases passed. All 1,114 previous replay results stayed identical across the 1,186 checks. |
+| Defensive-save scope regression | 79 focused tests and 62 reviewer cases passed. The added explicit-roll and mixed-order cases pass, while all 1,114 previous replay results stayed identical across the 1,186 checks. |
 
 Run `tests/test_current_price_consistency.py` and `tests/test_roster_black_library.py` for the pricing regressions. The separate `tests/integration/custodes_localized_prices.py` needs `CUSTODES_CAPTURE_DIR`, `CUSTODES_PRICE_DB` and the staged wiki under `CUSTODES_STAGED_WIKI` for its full coverage. Use the price-only predecessor without the wiki to exercise the earlier schema.
 
