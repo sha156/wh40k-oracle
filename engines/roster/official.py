@@ -29,8 +29,9 @@ _SQUADS = {
 }
 
 
-def _publication(conn, faction):
-    slugs = [slug for slug, owner in MFM_SLUG_TO_FACTION.items() if owner == faction]
+def _publication(conn, faction, *, faction_slug=None):
+    slugs = [slug for slug, owner in MFM_SLUG_TO_FACTION.items()
+             if owner == faction and (faction_slug is None or slug == faction_slug)]
     if len(slugs) != 1:
         return None
     columns = {row[1] for row in conn.execute("PRAGMA table_info(official_mfm_points)")}
@@ -81,6 +82,7 @@ class Catalogue:
     detachments: dict
     labels: dict
     options: dict
+    source_url: str
 
     def parse(self, text):
         match = re.fullmatch(r"(.+?)\s*\(\s*(\d{1,3})\s*DP\s*\)", text, re.I)
@@ -119,8 +121,8 @@ class Catalogue:
         return {name: items[0] for name, items in choices.items() if len(items) == 1}
 
 
-def catalogue(conn, faction):
-    head = _publication(conn, faction)
+def catalogue(conn, faction, *, faction_slug=None):
+    head = _publication(conn, faction, faction_slug=faction_slug)
     if not head or not conn.execute("PRAGMA table_info(official_mfm_detachments)").fetchone():
         return None
     policy = Lifecycle(conn)
@@ -156,4 +158,4 @@ def catalogue(conn, faction):
         if owner in detachments and type(cost) is int and cost >= 0:
             options[owner].append({"id": f"{owner}:{name}", "name": name, "cost": cost,
                                    "nameZh": _UPGRADES.get((faction, owner, name)), "owner": owner})
-    return Catalogue(faction, head[2][:10], detachments, labels, options)
+    return Catalogue(faction, head[2][:10], detachments, labels, options, head[1])
