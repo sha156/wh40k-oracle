@@ -405,7 +405,8 @@ def _load_db_units(conn) -> Dict[Tuple[str, str], List[Tuple[str, str, Optional[
 # 修复背景：官网 "VYPER"/"WARTRAKK" 对不上库里 "Vypers"/"Wartrakks"，过期分数被静默归入
 # mfm_only 而非 diffs——精确名匹配对单复数零容忍是更新功能的隐性漏检口。
 _MFM_NAME_ALIASES: Dict[str, str] = {}
-# (faction, canonical ID, card title) -> exact publisher title
+# December 2026 MFM v1.7 /en/adeptus-custodes vs the pinned 11e card.
+# Only valid for this faction, canonical ID and exact pair of titles.
 MFM_CARD_HEADINGS = {
     ('AC', '000004261', 'caladius annihilator grav-tank'): 'caladius annihilator grav‑tank',
 }
@@ -449,12 +450,12 @@ def _resolve_db_hits(db_map: Dict[Tuple[str, str], List],
                      fid: str, unit_l: str) -> Optional[List]:
     """MFM (fid, unit_l) → 库内 hits：精确名 → 显式别名 → 单复数归一（唯一命中才认）。"""
     exact = db_map.get((fid, unit_l))
-    if exact is not None:
-        return exact
     for (faction, uid, title), heading in MFM_CARD_HEADINGS.items():
         if (fid, unit_l) == (faction, heading):
-            hits = db_map.get((fid, title), [])
+            hits = (exact or []) + db_map.get((fid, title), [])
             return hits if len(hits) == 1 and hits[0][0] == uid else None
+    if exact is not None:
+        return exact
     alias = _MFM_NAME_ALIASES.get(unit_l)
     if alias is None and fid == "TL":
         alias = _TITAN_DATASHEET_ALIASES.get(unit_l)

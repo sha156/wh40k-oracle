@@ -211,6 +211,10 @@ def _project_prices(conn, factions, ids, date, *, replay):
     if not replay:
         conn.executemany('UPDATE units SET points_json=? WHERE id=?',
                          [(price, uid) for uid, price in expected.items()])
+        marks = ','.join('?' for _ in expected)
+        written = conn.execute(f'SELECT id,points_json FROM units WHERE id IN ({marks})', tuple(expected))
+        if dict(written) != expected:
+            raise ValueError('Unit price write drift')
 
 
 def apply(db, root, payload=Path('dsl_payloads/mirror11.json')):

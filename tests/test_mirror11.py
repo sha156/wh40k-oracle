@@ -16,6 +16,9 @@ def test_exact_caladius_publisher_heading_resolves_without_broad_normalization()
     assert not mfm._resolve_db_hits(db, {}, 'AC', 'caladius grav‑tank')
     assert not mfm._resolve_db_hits({('ORK', rows[0][1].lower()): rows}, {}, 'ORK',
                                     'caladius annihilator grav‑tank')
+    heading = 'caladius annihilator grav‑tank'
+    db['AC', heading] = [('other', heading, None)]
+    assert not mfm._resolve_db_hits(db, {}, 'AC', heading)
 
 
 def test_caladius_exact_agent_identity(tmp_path):
@@ -41,7 +44,7 @@ def test_caladius_exact_agent_identity(tmp_path):
     assert not _canonical_identity_matches(db, '000001460', price)
 
 
-@pytest.mark.parametrize('drift', ['rival', 'tier', 'equipment', 'metadata'])
+@pytest.mark.parametrize('drift', ['rival', 'tier', 'equipment', 'metadata', 'write'])
 def test_staged_price_drift_rolls_back(tmp_path, drift):
     from db_compile import mfm
 
@@ -57,6 +60,9 @@ def test_staged_price_drift_rolls_back(tmp_path, drift):
         c.execute("INSERT INTO units VALUES('000004241','ORK','Gunwagon',NULL)")
         if drift == 'rival':
             c.execute("INSERT INTO units VALUES('rival','AC',?,NULL)", (title,))
+        elif drift == 'write':
+            c.execute("CREATE TRIGGER corrupt AFTER UPDATE OF points_json ON units "
+                      "BEGIN UPDATE units SET points_json='{}' WHERE id=NEW.id; END")
         else:
             mfm.apply_points(db, factions, fetched_at='capture', connection=c)
             points = json.loads(c.execute("SELECT points_json FROM units WHERE id='000004241'").fetchone()[0])
@@ -72,7 +78,7 @@ def test_staged_price_drift_rolls_back(tmp_path, drift):
         with pytest.raises(ValueError, match='price'), c:
             c.execute('BEGIN IMMEDIATE')
             c.execute('CREATE TABLE rollback_marker(id)')
-            mirror11._project_prices(c, factions, ids, 'capture', replay=drift != 'rival')
+            mirror11._project_prices(c, factions, ids, 'capture', replay=drift not in ('rival', 'write'))
         assert db.read_bytes() == before
 
 
