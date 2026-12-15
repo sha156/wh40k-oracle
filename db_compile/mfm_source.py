@@ -137,8 +137,8 @@ def parse_source_page(html):
         unit = headers[0].text()
         detachment = any(n.text() == "ENHANCEMENTS" for n in contents)
         if detachment:
-            dp = [int(n.text()[:-2]) for n in contents
-                  if n.tag == "span" and re.fullmatch(r"\d+DP", n.text())]
+            dp = [int(match[1]) for node in contents
+                  if node.tag == "span" and (match := re.fullmatch(r"(\d+)DP(?:\s*[▲▼])?", node.text()))]
             disposition = [n.text() for n in contents
                            if n.tag == "div" and "background-color" in n.attrs.get("style", "")]
             detachments.append({"name": unit, "dp": dp[0] if len(dp) == 1 else None,

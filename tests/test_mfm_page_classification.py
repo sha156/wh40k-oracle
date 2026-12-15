@@ -13,6 +13,18 @@ from tests.test_mfm_sync import card, source_card
 from tests.test_staged_cli import arguments, inputs, source
 
 
+@pytest.mark.parametrize("display,expected", [
+    ("2DP<!-- --> ▼", 2), ("1DP ▲", 1), ("3DP", 3), ("2DP pending", None),
+])
+def test_detachment_points_allow_publisher_change_arrows(display, expected):
+    html = source_card(
+        f'<span class="text-xl">EXAMPLE</span><span>{display}</span>'
+        '<div>ENHANCEMENTS</div><li><span>Upgrade</span><span>15 pts</span></li>'
+    )
+    entry, = mfm_source.parse_source_page(html)["detachments"]
+    assert entry["dp"] == expected
+
+
 def test_rules_and_faction_integrity(tmp_path, monkeypatch):
     pages = {
         "en": '<a href="/en/core-rules"></a><a href="/en/orks"></a>',
@@ -42,6 +54,12 @@ def test_replay_dec13_capture_parses_30_factions(tmp_path, monkeypatch):
     snapshot = mfm_source.load_snapshot(raw)
     assert len(snapshot["pages"]) == 30
     assert sum(len(page["rows"]) for page in snapshot["pages"].values()) == 3699
+    detachments = [entry for page in snapshot["pages"].values() for entry in page["detachments"]]
+    assert len(detachments) == 335
+    assert all(entry["dp"] in {1, 2, 3} for entry in detachments)
+    knights = snapshot["pages"]["imperial-knights"]["detachments"]
+    assert len(knights) == 8
+    assert {"name": "QUESTORIS COMPANIONS", "dp": 2, "disposition": ["TAKE AND HOLD"]} in knights
 
     home = ''.join(f'<a href="/en/{slug}"></a>' for slug in manifest["pages"])
     assert mfm.list_faction_slugs(home) == list(snapshot["pages"])
