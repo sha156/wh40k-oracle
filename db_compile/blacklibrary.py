@@ -387,6 +387,7 @@ def build_blacklibrary_docs(db_path):
     cannot be assigned to a canonical identity from their Chinese names alone.
     """
     from langchain_core.documents import Document
+    from db_compile.blacklibrary_cards import EXCLUDED_SOURCES
 
     conn = sqlite3.connect(str(db_path))
     try:
@@ -460,7 +461,11 @@ def build_blacklibrary_docs(db_path):
             lines.append("**武器**")
             lines.extend(wl)
         # 能力全文
-        abilities = projected.get(cid, json.loads(ab_j) if ab_j else [])
+        # Reviewed-source exclusions keep the profile but never the ability text,
+        # matching the card path in db_compile.blacklibrary_cards.
+        source_id = identities[cid]["source_id"]
+        abilities = ([] if source_id in EXCLUDED_SOURCES
+                     else projected.get(cid, json.loads(ab_j) if ab_j else []))
         ab_txt = [_flatten_ability(a) for a in abilities if _flatten_ability(a)]
         if ab_txt:
             lines.append("**能力**")
