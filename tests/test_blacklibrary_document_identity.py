@@ -113,3 +113,29 @@ def test_empty_projection_clears_identity_rows_idempotently(rebuilt):
     assert build_blacklibrary_docs(db) == []
     populate_zh_details(db, [])
     assert content(db) == before
+
+
+def test_excluded_source_keeps_profile_but_drops_ability_text(rebuilt, monkeypatch):
+    """Reviewed-source exclusions must reach the search documents, as on cards.
+
+    The R1 build found eight excluded Black Library cards whose retrieval chunk
+    still carried their unverified Chinese ability text.
+    """
+    db, _ = rebuilt
+    populate_zh_details(db, [deepcopy(c["record"]) for c in CASES])
+    before = {d.metadata["canonical_id"]: d for d in build_blacklibrary_docs(db)}
+    target = next(d for d in before.values() if "**能力**" in d.page_content)
+
+    import db_compile.blacklibrary_cards as cards
+    monkeypatch.setattr(cards, "EXCLUDED_SOURCES",
+                        cards.EXCLUDED_SOURCES | {target.metadata["source_id"]})
+    after = {d.metadata["canonical_id"]: d for d in build_blacklibrary_docs(db)}
+
+    doc = after[target.metadata["canonical_id"]]
+    assert "**能力**" not in doc.page_content
+    kept = target.page_content.split("**能力**")[0].strip()
+    assert doc.page_content == kept
+    assert doc.metadata == target.metadata
+    for cid, other in before.items():
+        if cid != target.metadata["canonical_id"]:
+            assert after[cid] == other
